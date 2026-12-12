@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'login.dart';
 import 'ui.dart';
 
@@ -20,6 +21,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
   Map<String, dynamic>? _d;
   String? _err;
   Timer? _t;
+  StreamSubscription<Map<String, dynamic>>? _ps;
   int _tab = 0;
   String _filter = 'open';
   Set<String> _seen = {};
@@ -30,6 +32,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     load();
     _t = Timer.periodic(const Duration(seconds: 30), (_) => load(quiet: true));
+    _ps = Push.events.listen((_) => load(quiet: true));
   }
 
   @override
@@ -40,6 +43,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     _t?.cancel();
+    _ps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

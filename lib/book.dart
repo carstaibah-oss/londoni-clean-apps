@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'ui.dart';
 
 /// Customer's bookings are remembered on the phone by their status token (no account needed).
@@ -18,6 +19,7 @@ class Bookings {
     final l = all()..removeWhere((x) => x['t'] == token);
     l.insert(0, {'t': token, ...?info});
     await Api.i.prefs.setString('bookings', jsonEncode(l.take(30).toList()));
+    Push.register(bookings: [token]);
   }
 
   static Future<void> remove(String token) async {
@@ -297,6 +299,7 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   Map<String, dynamic>? _s;
   String? _err;
   Timer? _t;
+  StreamSubscription<Map<String, dynamic>>? _ps;
   int _stars = 0;
   final _rtext = TextEditingController();
 
@@ -306,6 +309,7 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _t = Timer.periodic(const Duration(seconds: 60), (_) => _load());
+    _ps = Push.events.listen((_) => _load());
   }
 
   @override
@@ -316,6 +320,7 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _t?.cancel();
+    _ps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

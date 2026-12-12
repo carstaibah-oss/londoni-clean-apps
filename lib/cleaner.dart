@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'login.dart';
 import 'ui.dart';
 
@@ -21,6 +22,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   Map<String, dynamic>? _d;
   String? _err;
   Timer? _t;
+  StreamSubscription<Map<String, dynamic>>? _ps;
   Set<int> _seenSent = {};
 
   @override
@@ -29,6 +31,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _t = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true));
+    _ps = Push.events.listen((_) => _load(quiet: true));
   }
 
   @override
@@ -39,6 +42,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     _t?.cancel();
+    _ps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

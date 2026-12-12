@@ -14,6 +14,7 @@ import 'book.dart';
 import 'cleaner.dart';
 import 'login.dart';
 import 'manager.dart';
+import 'push.dart';
 import 'ui.dart';
 
 String get flavor => appFlavor ?? 'book';
@@ -23,6 +24,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: kNavy, statusBarIconBrightness: Brightness.light));
   await Api.i.init();
   await L.load();
+  await Push.init();
   runApp(const CleanApp());
 }
 
@@ -41,6 +43,23 @@ class _CleanAppState extends State<CleanApp> {
   void initState() {
     super.initState();
     _links();
+    Push.onOpen = (d) {
+      final u = (d['url'] ?? '').toString();
+      final m = RegExp(r'/s/([A-Za-z0-9]+)').firstMatch(u);
+      if (flavor == 'book' && m != null) {
+        _nav.currentState?.push(MaterialPageRoute(builder: (_) => StatusPage(token: m.group(1)!)));
+      }
+    };
+    _push();
+  }
+
+  Future<void> _push() async {
+    if (flavor == 'book') {
+      final l = Bookings.all().map((x) => x['t'].toString()).toList();
+      await Push.register(bookings: l);
+    } else if (Api.i.loggedIn) {
+      await Push.register();
+    }
   }
 
   Future<void> _links() async {
@@ -83,7 +102,10 @@ class _CleanAppState extends State<CleanApp> {
         key: ValueKey(code),
         linkCode: code,
         manager: flavor == 'manager',
-        onDone: () => setState(() => _pendingLink = null),
+        onDone: () {
+          setState(() => _pendingLink = null);
+          _push();
+        },
         onLang: _refresh,
       );
     } else if (flavor == 'manager') {
@@ -93,8 +115,9 @@ class _CleanAppState extends State<CleanApp> {
     }
     return MaterialApp(
       navigatorKey: _nav,
+      scaffoldMessengerKey: Push.msgKey,
       debugShowCheckedModeBanner: false,
-      title: flavor == 'manager' ? 'Clean Manager' : (flavor == 'cleaner' ? 'Cleaner' : 'Book Clean'),
+      title: flavor == 'manager' ? 'Londoni Clean Office' : (flavor == 'cleaner' ? 'Londoni Clean Pro' : 'Londoni Clean'),
       theme: appTheme(),
       builder: (ctx, child) => Directionality(textDirection: L.ar ? TextDirection.rtl : TextDirection.ltr, child: child!),
       home: home,

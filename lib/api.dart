@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'push.dart';
+
 const String kHost = 'clean.londoni.co.uk';
 
 class ApiError implements Exception {
@@ -132,6 +134,7 @@ class Api {
   }
 
   Future<void> logout() async {
+    await Push.unregister();
     try {
       await post('tout');
     } catch (_) {}

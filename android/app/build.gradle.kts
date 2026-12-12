@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Push notifications: Firebase config (one file for all 3 apps). Without it the apps build without push.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     buildFeatures { resValues = true }
     namespace = "uk.co.londoni.clean.londoni_clean_apps"
@@ -29,17 +34,17 @@ android {
         create("manager") {
             dimension = "app"
             applicationId = "uk.co.londoni.clean.manager"
-            resValue("string", "app_name", "Clean Manager")
+            resValue("string", "app_name", "Londoni Clean Office")
         }
         create("cleaner") {
             dimension = "app"
             applicationId = "uk.co.londoni.clean.cleaner"
-            resValue("string", "app_name", "Cleaner")
+            resValue("string", "app_name", "Londoni Clean Pro")
         }
         create("book") {
             dimension = "app"
             applicationId = "uk.co.londoni.clean.book"
-            resValue("string", "app_name", "Book Clean")
+            resValue("string", "app_name", "Londoni Clean")
         }
     }
 

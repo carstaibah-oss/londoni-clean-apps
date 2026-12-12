@@ -1,0 +1,80 @@
+// Real push notifications (Firebase Cloud Messaging).
+// The phone's FCM token is sent to the server (POST lc/v1/fcm); the server sends the
+// notification through Firebase with the app's own chime (channel "lc_jobs", Android side).
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+
+class Push {
+  static final msgKey = GlobalKey<ScaffoldMessengerState>();
+  static final _ev = StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Fires when a notification arrives while the app is open, or when one is tapped.
+  static Stream<Map<String, dynamic>> get events => _ev.stream;
+  static bool _ready = false;
+  static String? _tok;
+  static void Function(Map<String, dynamic>)? onOpen;
+
+  static Future<void> init() async {
+    try {
+      await Firebase.initializeApp();
+      _ready = true;
+    } catch (_) {
+      return; // built without google-services.json: no push, the apps still poll
+    }
+    final m = FirebaseMessaging.instance;
+    try {
+      await m.requestPermission(alert: true, sound: true, badge: true);
+    } catch (_) {}
+    FirebaseMessaging.onMessage.listen((r) {
+      final n = r.notification;
+      HapticFeedback.heavyImpact();
+      SystemSound.play(SystemSoundType.alert);
+      if (n != null) {
+        msgKey.currentState?.showSnackBar(SnackBar(
+          content: Text([n.title, n.body].whereType<String>().join('\n')),
+          duration: const Duration(seconds: 6),
+        ));
+      }
+      _ev.add(r.data);
+    });
+    FirebaseMessaging.onMessageOpenedApp.listen((r) => _opened(r.data));
+    final first = await m.getInitialMessage();
+    if (first != null) Future.delayed(const Duration(milliseconds: 800), () => _opened(first.data));
+    m.onTokenRefresh.listen((t) {
+      _tok = t;
+      register();
+    });
+  }
+
+  static void _opened(Map<String, dynamic> d) {
+    _ev.add(d);
+    onOpen?.call(d);
+  }
+
+  /// Tell the server this phone's token. Staff apps: for the signed-in user.
+  /// Book app: for every booking kept on this phone (status tokens).
+  static Future<void> register({List<String>? bookings}) async {
+    if (!_ready) return;
+    try {
+      _tok ??= await FirebaseMessaging.instance.getToken();
+      if (_tok == null) return;
+      final b = <String, dynamic>{'tok': _tok!, 'app': appFlavor ?? 'book'};
+      if (bookings != null && bookings.isNotEmpty) b['t'] = bookings;
+      await Api.i.post('fcm', b);
+    } catch (_) {}
+  }
+
+  /// Before logging out: stop notifications for this phone.
+  static Future<void> unregister() async {
+    if (!_ready || _tok == null) return;
+    try {
+      await Api.i.post('fcm', {'tok': _tok!, 'off': '1'});
+    } catch (_) {}
+  }
+}
