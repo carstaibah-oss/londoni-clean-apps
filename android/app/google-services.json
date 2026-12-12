@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "521399885699",
+    "project_id": "londoni-apps",
+    "storage_bucket": "londoni-apps.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:521399885699:android:52cc5500273a789d1b60b6",
+        "android_client_info": {
+          "package_name": "uk.co.londoni.clean.book"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnP1BPgXBW21FyBZu0lbJAegvGGa9hyIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:521399885699:android:6466a43409e5c4671b60b6",
+        "android_client_info": {
+          "package_name": "uk.co.londoni.clean.cleaner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnP1BPgXBW21FyBZu0lbJAegvGGa9hyIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:521399885699:android:087b7a1c6aa46b961b60b6",
+        "android_client_info": {
+          "package_name": "uk.co.londoni.clean.manager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnP1BPgXBW21FyBZu0lbJAegvGGa9hyIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
