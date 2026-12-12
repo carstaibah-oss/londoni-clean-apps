@@ -5,6 +5,7 @@ plugins {
 }
 
 android {
+    buildFeatures { resValues = true }
     namespace = "uk.co.londoni.clean.londoni_clean_apps"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
