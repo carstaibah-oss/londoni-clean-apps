@@ -154,6 +154,7 @@ class _BookFormState extends State<BookForm> {
         'si': _si,
         'ti': _ti,
         'notes': _notes.text.trim(),
+        'mkt': Push.offers ? '1' : '0',
       }) as Map;
       final url = '${r['url']}';
       final tok = url.split('/s/').last.replaceAll('/', '');
@@ -243,6 +244,13 @@ class _BookFormState extends State<BookForm> {
         TextField(controller: _email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('البريد (اختياري)', 'Email (optional)'))),
         gap(),
         TextField(controller: _notes, maxLines: 3, decoration: InputDecoration(labelText: L.t('ملاحظات: المفتاح، الدخول، طلبات خاصة', 'Notes: key, access, special requests'))),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: Push.offers,
+          onChanged: (v) => Push.setOffers(v ?? true).then((_) => setState(() {})),
+          title: Text(L.t('أرسلوا لي العروض والتهاني', 'Send me offers and greetings')),
+          subtitle: Text(L.t('يمكنك الإيقاف في أي وقت', 'You can stop any time')),
+        ),
       ]),
       Padding(
         padding: const EdgeInsets.all(12),
@@ -265,6 +273,15 @@ class _MyBookings extends StatelessWidget {
     final l = Bookings.all();
     if (l.isEmpty) return Empty(L.t('لا توجد حجوزات بعد', 'No bookings yet'));
     return ListView(children: [
+      StatefulBuilder(
+        builder: (ctx, set) => SwitchListTile(
+          secondary: const Icon(Icons.campaign, color: kGold),
+          value: Push.offers,
+          onChanged: (v) => Push.setOffers(v).then((_) => set(() {})),
+          title: Text(L.t('العروض والتهاني', 'Offers and greetings')),
+          subtitle: Text(L.t('إشعارات حجوزاتك تصلك دائمًا', 'Updates about your bookings always arrive')),
+        ),
+      ),
       for (final b in l)
         Card(
           margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),

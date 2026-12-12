@@ -20,6 +20,13 @@ class Push {
   static String? _tok;
   static void Function(Map<String, dynamic>)? onOpen;
 
+  /// Customer app: offers & greetings on by default; the customer can switch them off.
+  static bool get offers => Api.i.prefs.getBool('mkt') ?? true;
+  static Future<void> setOffers(bool v) async {
+    await Api.i.prefs.setBool('mkt', v);
+    await register();
+  }
+
   static Future<void> init() async {
     try {
       await Firebase.initializeApp();
@@ -66,6 +73,7 @@ class Push {
       if (_tok == null) return;
       final b = <String, dynamic>{'tok': _tok!, 'app': appFlavor ?? 'book'};
       if (bookings != null && bookings.isNotEmpty) b['t'] = bookings;
+      if ((appFlavor ?? 'book') == 'book') b['mkt'] = offers ? '1' : '0';
       await Api.i.post('fcm', b);
     } catch (_) {}
   }
