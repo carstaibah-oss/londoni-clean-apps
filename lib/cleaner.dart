@@ -379,6 +379,21 @@ class _CleanerJobState extends State<CleanerJob> {
                 if (widget.officeWa.isNotEmpty) OutlinedButton.icon(onPressed: () => wa(widget.officeWa, 'Job #${widget.id}'), icon: const Icon(Icons.support_agent), label: Text(L.t('المكتب', 'Office'))),
               ]),
             ]),
+            if (st == 'started' && fix.isNotEmpty)
+              Card(
+                color: const Color(0xFFFFF1E0),
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('↩ ${L.t('المدير يطلب تحسينًا', 'The manager asks for a fix')}', style: const TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold, fontSize: 18)),
+                    const SizedBox(height: 6),
+                    Text('${fix.last['note']}', style: const TextStyle(fontSize: 17)),
+                    const SizedBox(height: 8),
+                    Text(L.t('١) التصليح  ٢) صور «بعد» جديدة  ٣) زر «صلّحته، أرسل للمدير»', '1) Fix it  2) Add new AFTER photos  3) Press "Fixed, send to the manager"')),
+                  ]),
+                ),
+              ),
             if (st == 'sent')
               Section(L.t('عمل جديد لك', 'New job for you'), [
                 Row(children: [
@@ -437,7 +452,9 @@ class _CleanerJobState extends State<CleanerJob> {
                   icon: const Icon(Icons.done_all),
                   label: Text(after.isEmpty
                       ? L.t('أضف صورة بعد أولًا', 'Add an AFTER photo first')
-                      : (_checks.length < checks.length ? L.t('أكمل قائمة التحقق', 'Complete the checklist') : L.t('انتهيت', 'Finish'))),
+                      : (_checks.length < checks.length
+                          ? L.t('أكمل قائمة التحقق', 'Complete the checklist')
+                          : (fix.isNotEmpty ? L.t('صلّحته، أرسل للمدير', 'Fixed, send to the manager') : L.t('انتهيت', 'Finish')))),
                 ),
               ]),
             if (st == 'check')
