@@ -415,14 +415,18 @@ class _CleanerJobState extends State<CleanerJob> {
 
   Future<void> _reject() async {
     final c = TextEditingController();
+    final back = '${j['st']}' == 'accepted';
     final why = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(L.t('رفض العمل', 'Reject job')),
-        content: TextField(controller: c, decoration: InputDecoration(labelText: L.t('السبب (اختياري)', 'Reason (optional)'))),
+        title: Text(back ? L.t('ما تگدر تروح؟', "Can't go?") : L.t('رفض العمل', 'Reject job')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (back) Text(L.t('العمل يروح لمنظفة ثانية، وإنتِ تنزلين لآخر الدور.', 'The job goes to another cleaner, and you move to the end of the list.'), style: const TextStyle(color: Colors.black54)),
+          TextField(controller: c, decoration: InputDecoration(labelText: L.t('السبب (اختياري)', 'Reason (optional)'))),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(L.t('إلغاء', 'Cancel'))),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700), onPressed: () => Navigator.pop(ctx, c.text), child: Text(L.t('رفض', 'Reject'))),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700), onPressed: () => Navigator.pop(ctx, c.text), child: Text(back ? L.t('أرجع العمل', 'Give it back') : L.t('رفض', 'Reject'))),
         ],
       ),
     );
@@ -654,6 +658,8 @@ class _CleanerJobState extends State<CleanerJob> {
                     icon: const Icon(Icons.play_arrow),
                     label: Text(before.isEmpty ? L.t('أضف صورة قبل أولًا', 'Add a BEFORE photo first') : L.t('وصلت، ابدأ العمل', "I've arrived – start")),
                   ),
+                  const SizedBox(height: 14),
+                  TextButton.icon(style: TextButton.styleFrom(foregroundColor: Colors.red.shade700), onPressed: _busy ? null : _reject, icon: const Icon(Icons.undo), label: Text(L.t('ما أگدر أروح', "I can't go"))),
                 ],
               ]),
             if (fix.isNotEmpty)
