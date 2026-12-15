@@ -115,12 +115,14 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           NavigationDestination(icon: const Icon(Icons.dashboard), label: titles[0]),
-          NavigationDestination(icon: const Icon(Icons.people), label: titles[1]),
+          NavigationDestination(icon: Badge(isLabelVisible: _pendN > 0, label: Text('$_pendN'), child: const Icon(Icons.people)), label: titles[1]),
           NavigationDestination(icon: const Icon(Icons.settings), label: titles[2]),
         ],
       ),
     );
   }
+
+  int get _pendN => ((_d?['pending'] as List?) ?? const []).length;
 
   Widget _board() {
     final jobs = List<Map>.from(_d!['jobs'] as List);
@@ -150,6 +152,18 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     return RefreshIndicator(
       onRefresh: load,
       child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        if (_pendN > 0)
+          Card(
+            color: const Color(0xFFFFF4D6),
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: kGold, width: 2)),
+            child: ListTile(
+              leading: const Icon(Icons.person_add, color: kNavy),
+              title: Text(L.t('🆕 $_pendN منظّف جديد ينتظر موافقتك', '🆕 $_pendN new cleaner(s) waiting for your OK'), style: const TextStyle(fontWeight: FontWeight.bold)),
+              trailing: FilledButton(onPressed: () => setState(() => _tab = 1), child: Text(L.t('افتح', 'Open'))),
+              onTap: () => setState(() => _tab = 1),
+            ),
+          ),
         if (away)
           Container(
             color: const Color(0xFFFFF4D6),
