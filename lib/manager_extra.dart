@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'inbox.dart';
 import 'ui.dart';
 
 String _d2(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -599,6 +600,7 @@ class _ClientsPageState extends State<ClientsPage> {
                       FilledButton.icon(onPressed: () => widget.newJob(o, _l), icon: const Icon(Icons.add_task), label: Text(L.t('طلب جديد', 'New job'))),
                       OutlinedButton.icon(onPressed: () => _fav(o), icon: const Icon(Icons.star_outline), label: Text(L.t('المفضلة', 'Favourite'))),
                       OutlinedButton.icon(onPressed: () => _edit(o), icon: const Icon(Icons.edit), label: Text(L.t('تعديل', 'Edit'))),
+                      OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text('📒 ${o['name']}')), body: AccountPage(oid: toInt(o['id']))))), icon: const Icon(Icons.account_balance_wallet_outlined), label: Text(L.t('الحساب', 'Account'))),
                       if ('${o['wa'] ?? ''}'.isNotEmpty)
                         OutlinedButton.icon(onPressed: () => wa('${o['wa']}', 'Order your cleaning here: ${o['link']}'), icon: const Icon(Icons.chat), label: Text(L.t('أرسل رابط الطلب', 'Send order link'))),
                     ]),

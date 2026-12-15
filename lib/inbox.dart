@@ -266,3 +266,105 @@ class _ProfitPageState extends State<ProfitPage> {
     );
   }
 }
+
+/// Manager: one office's ledger — invoices (debit), payments (credit), balance; record a payment or charge, make an invoice.
+class AccountPage extends StatefulWidget {
+  const AccountPage({super.key, required this.oid});
+  final int oid;
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  Map? _s;
+  String? _err;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await Api.i.get('ledger', {'oid': '${widget.oid}'}) as Map;
+      if (mounted) setState(() => _s = d);
+    } catch (e) {
+      if (mounted) setState(() => _err = '$e');
+    }
+  }
+
+  Future<void> _post(Map<String, dynamic> b, [String? ok]) async {
+    setState(() => _busy = true);
+    try {
+      final d = await Api.i.post('ledger', {'oid': widget.oid, ...b}) as Map;
+      if (mounted) setState(() => _s = d);
+      if (ok != null && mounted) toast(context, ok);
+    } catch (e) {
+      if (mounted) toast(context, '$e', err: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _add(String kind) async {
+    final amt = TextEditingController(), note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(kind == 'pay' ? L.t('💷 دفعة وصلت', '💷 Payment received') : L.t('➕ مبلغ إضافي عليه', '➕ Extra charge')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: amt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: '£', prefixText: '£ ')),
+          TextField(controller: note, decoration: InputDecoration(labelText: L.t('ملاحظة (مثلاً تحويل بنكي)', 'Note (e.g. bank transfer)'))),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('إلغاء', 'Cancel'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('حفظ', 'Save')))],
+      ),
+    );
+    if (ok == true && amt.text.trim().isNotEmpty) await _post({'do': kind, 'amt': amt.text.trim(), 'note': note.text.trim()}, '✓');
+  }
+
+  String _f(dynamic x) => '£${((x as num?) ?? 0).toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    if (s == null) return Center(child: _err == null ? const CircularProgressIndicator() : Text(_err!));
+    final owed = (s['owed'] as num? ?? 0).toDouble();
+    final stName = {'paid': L.t('✅ مدفوع', '✅ Paid'), 'part': L.t('◐ جزء', '◐ Part'), 'unpaid': L.t('⏳ غير مدفوع', '⏳ Unpaid'), 'overdue': L.t('❗ متأخر', '❗ Overdue')};
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+        Section(L.t('الرصيد', 'Balance'), [
+          Text(owed > 0 ? L.t('عليه: ${_f(owed)}', 'Owes: ${_f(owed)}') : (owed < 0 ? L.t('له رصيد: ${_f(-owed)}', 'In credit: ${_f(-owed)}') : L.t('كله مدفوع ✅', 'All paid ✅')), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: owed > 0 ? Colors.red.shade700 : Colors.green.shade800)),
+          if ((s['unbilled'] as num? ?? 0) > 0) Text(L.t('منها ${_f(s['unbilled'])} ما انعملت فاتورة بعد', '${_f(s['unbilled'])} of it not invoiced yet')),
+          if ((s['overdue'] as num? ?? 0) > 0) Text(L.t('متأخر: ${_f(s['overdue'])} (${s['overdue_days']} يوم)', 'Overdue: ${_f(s['overdue'])} (${s['overdue_days']} days)'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            FilledButton.icon(onPressed: _busy ? null : () => _add('pay'), icon: const Icon(Icons.payments_outlined), label: Text(L.t('دفعة وصلت', 'Payment received'))),
+            OutlinedButton.icon(onPressed: _busy ? null : () => _add('charge'), icon: const Icon(Icons.add), label: Text(L.t('مبلغ إضافي', 'Extra charge'))),
+            OutlinedButton.icon(onPressed: _busy || (s['unbilled_jobs'] as List? ?? []).isEmpty ? null : () => _post({'do': 'invoice'}, L.t('انعملت الفاتورة وانرسلت', 'Invoice made and emailed')), icon: const Icon(Icons.receipt_long), label: Text(L.t('فاتورة الآن (${(s['unbilled_jobs'] as List? ?? []).length})', 'Invoice now (${(s['unbilled_jobs'] as List? ?? []).length})'))),
+          ]),
+          SwitchListTile(contentPadding: EdgeInsets.zero, value: s['prepay'] == true, onChanged: _busy ? null : (v) => _post({'do': 'prepay', 'on': v ? 1 : 0}), title: Text(L.t('يدفع مقدماً', 'Must pay in advance'))),
+        ]),
+        Section(L.t('كشف الحساب', 'Statement'), [
+          if ((s['rows'] as List).isEmpty) Text(L.t('لا شيء بعد', 'Nothing yet')),
+          for (final r in s['rows'] as List)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(r['kind'] == 'invoice' ? Icons.receipt_long : (r['kind'] == 'pay' ? Icons.payments_outlined : Icons.add_circle_outline), color: r['kind'] == 'pay' ? Colors.green.shade700 : kNavy),
+              title: Text(r['kind'] == 'invoice' ? '${r['no']} · ${stName[r['status']] ?? ''}' : (r['kind'] == 'pay' ? L.t('دفعة', 'Payment') : L.t('مبلغ إضافي', 'Charge')) + ('${r['note']}'.isNotEmpty ? ' · ${r['note']}' : '')),
+              subtitle: Text('${hm(toInt(r['t']))} · ${L.t('الرصيد', 'balance')} ${_f(r['balance'])}'),
+              trailing: Text((r['debit'] as num? ?? 0) > 0 ? '+${_f(r['debit'])}' : '−${_f(r['credit'])}', style: TextStyle(fontWeight: FontWeight.w700, color: (r['debit'] as num? ?? 0) > 0 ? Colors.red.shade700 : Colors.green.shade700)),
+              onLongPress: r['kind'] == 'invoice' || _busy
+                  ? null
+                  : () async {
+                      final y = await showDialog<bool>(context: context, builder: (c) => AlertDialog(content: Text(L.t('أمسح هذا السطر؟', 'Remove this line?')), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('لا', 'No'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('امسح', 'Remove')))]));
+                      if (y == true) await _post({'do': 'del', 'id': r['id']});
+                    },
+            ),
+        ]),
+      ]),
+    );
+  }
+}
