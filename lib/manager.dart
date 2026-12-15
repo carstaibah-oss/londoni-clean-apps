@@ -7,6 +7,9 @@ import 'api.dart';
 import 'push.dart';
 import 'login.dart';
 import 'ui.dart';
+import 'docs.dart';
+import 'manager_extra.dart';
+import 'cleaner_extra.dart' show Ledger;
 
 /// Manager app: board, cleaners, settings.
 class ManagerHome extends StatefulWidget {
@@ -22,7 +25,6 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
   String? _err;
   Timer? _t;
   StreamSubscription<Map<String, dynamic>>? _ps;
-  int _tab = 0;
   String _filter = 'open';
   Set<String> _seen = {};
 
@@ -48,7 +50,6 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     if (job(id) == null) await load(quiet: true);
     _opening = false;
     if (!mounted || job(id) == null) return;
-    setState(() => _tab = 0);
     Navigator.of(context).popUntil((r) => r.isFirst);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => ManagerJob(id: id, board: this)));
   }
@@ -98,49 +99,139 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     }
   }
 
+  // Sub-pages listen to this so they stay up to date (every setState here bumps it).
+  final _tick = ValueNotifier<int>(0);
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _tick.value++;
+  }
+
+  /// Opens a page with the back arrow; its body is rebuilt whenever the home data changes.
+  Future<void> _page(String title, Widget Function() body, {List<Widget> actions = const []}) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(title), actions: actions),
+            body: ValueListenableBuilder<int>(valueListenable: _tick, builder: (_, _, _) => _d == null ? const Center(child: CircularProgressIndicator()) : body()),
+          ),
+        ),
+      ).then((_) => load(quiet: true));
+
+  void _account() => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => AccountSheet(onLogout: widget.onLogout));
+
+  Future<void> _newJob({Map? plan, Map? office, List offices = const []}) async {
+    var offs = offices;
+    if (offs.isEmpty) {
+      try {
+        offs = ((await Api.i.post('offices', {'do': 'list'}) as Map)['offices'] as List?) ?? [];
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewJobPage(plan: plan, office: office, offices: offs)));
+    if (ok == true) await load(quiet: true);
+  }
+
+  void _openBoard() => _page(L.t('الطلبات', 'Jobs'), _board, actions: [IconButton(tooltip: L.t('طلب جديد', 'New job'), icon: const Icon(Icons.add_circle_outline), onPressed: () => _newJob())]);
+  void _openCleaners() => _page(L.t('المنظفون', 'Cleaners'), () => CleanersTab(d: _d!, reload: load));
+
   @override
   Widget build(BuildContext context) {
-    final titles = [L.t('اللوحة', 'Board'), L.t('المنظفون', 'Cleaners'), L.t('الإعدادات', 'Settings')];
-    Widget body;
     if (_d == null) {
-      body = Center(
-        child: _err == null
-            ? const CircularProgressIndicator()
-            : Column(mainAxisSize: MainAxisSize.min, children: [
-                Padding(padding: const EdgeInsets.all(16), child: Text(_err!, textAlign: TextAlign.center)),
-                TextButton(onPressed: load, child: Text(L.t('أعد المحاولة', 'Retry'))),
-                TextButton(onPressed: () async {
-                  await Api.i.logout();
-                  widget.onLogout();
-                }, child: Text(L.t('تسجيل الخروج', 'Log out'))),
-              ]),
+      return Scaffold(
+        appBar: AppBar(title: const Text('London Cleaning Service')),
+        body: Center(
+          child: _err == null
+              ? const CircularProgressIndicator()
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  Padding(padding: const EdgeInsets.all(16), child: Text(_err!, textAlign: TextAlign.center)),
+                  TextButton(onPressed: load, child: Text(L.t('أعد المحاولة', 'Retry'))),
+                  TextButton(onPressed: () async {
+                    await Api.i.logout();
+                    widget.onLogout();
+                  }, child: Text(L.t('تسجيل الخروج', 'Log out'))),
+                ]),
+        ),
       );
-    } else {
-      body = [_board(), CleanersTab(d: _d!, reload: load), SettingsTab(d: _d!, reload: load)][_tab];
     }
+    final jobs = List<Map>.from(_d!['jobs'] as List);
+    final today = '${_d!['today']}';
+    int n(String st) => jobs.where((j) => j['st'] == st).length;
+    final todayN = jobs.where((j) => j['date'] == today && !['cancelled'].contains(j['st'])).length;
+    final unread = ((_d!['msgs'] as List?) ?? []).where((m) => '${m['read']}' != '1').length;
+    final plans = ((_d!['plans'] as List?) ?? []).where((p) => '${p['done']}' != '1').toList();
+    final duePlans = plans.where((p) => '${p['date']}'.compareTo(today) <= 0).length;
+    final unpaid = ((_d!['expenses'] as List?) ?? []).where((x) => '${x['paid']}' == '0').length;
+    final urgent = jobs.where((j) => '${j['urgent']}' == '1' && !['done', 'cancelled'].contains(j['st'])).length;
+    final safety = jobs.where((j) => ((j['issues'] as List?) ?? []).any((i) => i['kind'] == 'safety') && j['st'] != 'done').length;
+    final away = '${_d!['settings']['away']}' == '1';
+    Widget alert(Color c, String t, VoidCallback onTap) => Card(
+          color: c,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(title: Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)), trailing: const Icon(Icons.chevron_right, color: Colors.white), onTap: onTap),
+        );
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tab == 0 ? '${_d?['company'] ?? titles[0]}' : titles[_tab]),
+        title: Text('${_d?['company'] ?? 'London Cleaning Service'}'),
         actions: [
           LangButton(onChanged: () {
             setState(() {});
             widget.onLang();
           }),
-          IconButton(icon: const Icon(Icons.account_circle), onPressed: () => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => AccountSheet(onLogout: widget.onLogout))),
+          IconButton(icon: const Icon(Icons.account_circle), onPressed: _account),
         ],
       ),
-      body: body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.dashboard), label: titles[0]),
-          NavigationDestination(icon: Badge(isLabelVisible: _pendN > 0, label: Text('$_pendN'), child: const Icon(Icons.people)), label: titles[1]),
-          NavigationDestination(icon: const Icon(Icons.settings), label: titles[2]),
-        ],
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _newJob(), icon: const Icon(Icons.add), label: Text(L.t('طلب جديد', 'New job'))),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 90), children: [
+          if (safety > 0) alert(const Color(0xFFC53030), L.t('🆘 بلاغ أمان من منظفة ($safety)', '🆘 Safety report from a cleaner ($safety)'), _openBoard),
+          if (urgent > 0) alert(const Color(0xFFE0533D), L.t('🚨 طلبات مستعجلة ($urgent)', '🚨 Urgent jobs ($urgent)'), _openBoard),
+          if (_pendN > 0) alert(kNavy2, L.t('🆕 منظفون جدد بانتظار موافقتك ($_pendN)', '🆕 New cleaners waiting for your OK ($_pendN)'), _openCleaners),
+          if (away) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(L.t('وضع «غائب» مفعّل: الطلبات توزَّع تلقائيًا', '"Away" is on: jobs are dispatched automatically'), style: const TextStyle(color: Colors.deepOrange))),
+          Card(
+            color: kNavy,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                _big(L.t('اليوم', 'Today'), '$todayN'),
+                _big(L.t('جديدة', 'New'), '${n('new')}'),
+                _big(L.t('بانتظار الرد', 'Waiting'), '${n('sent')}'),
+                _big(L.t('قيد التنفيذ', 'Working'), '${n('accepted') + n('started')}'),
+                _big(L.t('للمراجعة', 'To check'), '${n('check')}'),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.35,
+            children: [
+              HomeTile(icon: Icons.dashboard_outlined, label: L.t('الطلبات', 'Jobs'), badge: n('new') + n('check'), sub: L.t('أرسل، راجع، ادفع', 'Send, check, payment'), onTap: _openBoard),
+              HomeTile(icon: Icons.people_outline, label: L.t('المنظفون', 'Cleaners'), badge: _pendN, sub: L.t('الساعات والأجر', 'Hours and pay'), onTap: _openCleaners),
+              HomeTile(icon: Icons.mark_email_unread_outlined, label: L.t('الرسائل', 'Messages'), badge: unread, sub: L.t('إجازات وتأخير', 'Holidays, late'), onTap: () => _page(L.t('رسائل المنظفين', "Cleaners' messages"), () => MessagesPage(d: _d!, reload: load))),
+              HomeTile(icon: Icons.event_note, label: L.t('المخطط', 'Planner'), badge: duePlans, sub: L.t('${plans.length} قادم', '${plans.length} coming'), onTap: () => _page(L.t('📅 المخطط', '📅 Planner'), () => PlansPage(d: _d!, reload: load, newJob: (p) => _newJob(plan: p)))),
+              HomeTile(icon: Icons.apartment, label: L.t('العملاء', 'Clients'), sub: L.t('فنادق ومكاتب', 'Hotels and offices'), onTap: () => _page(L.t('العملاء', 'Clients'), () => ClientsPage(cleaners: (_d!['cleaners'] as List?) ?? [], newJob: (o, l) => _newJob(office: o, offices: l)))),
+              HomeTile(icon: Icons.receipt_long, label: L.t('الإيصالات', 'Receipts'), badge: unpaid, sub: L.t('مشتريات المنظفين', "Cleaners' shopping"), onTap: () => _page(L.t('الإيصالات', 'Receipts'), () => ReceiptsPage(d: _d!, reload: load))),
+              HomeTile(icon: Icons.settings_outlined, label: L.t('الإعدادات', 'Settings'), sub: L.t('التوزيع والأسعار', 'Dispatch and prices'), onTap: () => _page(L.t('الإعدادات', 'Settings'), () => SettingsTab(d: _d!, reload: load))),
+              HomeTile(icon: Icons.person_outline, label: L.t('حسابي', 'My account'), sub: L.t('كلمة السر · خروج', 'Password · log out'), onTap: _account),
+            ],
+          ),
+        ]),
       ),
     );
   }
+
+  Widget _big(String a, String b) => Expanded(
+        child: Column(children: [
+          Text(b, style: const TextStyle(color: kGoldLight, fontSize: 22, fontWeight: FontWeight.w700)),
+          Text(a, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        ]),
+      );
 
   int get _pendN => ((_d?['pending'] as List?) ?? const []).length;
 
@@ -180,8 +271,8 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
             child: ListTile(
               leading: const Icon(Icons.person_add, color: kNavy),
               title: Text(L.t('🆕 $_pendN منظّف جديد ينتظر موافقتك', '🆕 $_pendN new cleaner(s) waiting for your OK'), style: const TextStyle(fontWeight: FontWeight.bold)),
-              trailing: FilledButton(onPressed: () => setState(() => _tab = 1), child: Text(L.t('افتح', 'Open'))),
-              onTap: () => setState(() => _tab = 1),
+              trailing: FilledButton(onPressed: _openCleaners, child: Text(L.t('افتح', 'Open'))),
+              onTap: _openCleaners,
             ),
           ),
         if (away)
@@ -325,6 +416,42 @@ class _ManagerJobState extends State<ManagerJob> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _shop() async {
+    final t = TextEditingController(text: '${j?['buy'] ?? ''}'), m = TextEditingController(text: '${j?['buy_max'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(L.t('🛒 تشتري المنظفة قبل التنظيف', '🛒 Cleaner buys before cleaning')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: t, maxLines: 3, autofocus: true, decoration: InputDecoration(hintText: L.t('مثلًا: شراشف لسرير مزدوج + مناشف', 'e.g. sheets for a double bed + towels'))),
+          const SizedBox(height: 8),
+          TextField(controller: m, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('الحد الأقصى £ (اختياري)', 'Up to £ (optional)'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('حفظ وأرسل لها', 'Save and tell the cleaner'))),
+        ],
+      ),
+    );
+    if (ok == true) await _do(() => Api.i.post('jobbuy', {'id': widget.id, 'buy': t.text.trim(), 'budget': m.text.trim()}), ok: L.t('حُفظ ✓', 'Saved ✓'));
+  }
+
+  Future<void> _travelFee() async {
+    final t = TextEditingController(text: '${j?['travel'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(L.t('🚌 أجرة مواصلات للمنظفة', '🚌 Travel fee for the cleaner')),
+        content: TextField(controller: t, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(prefixText: '£ ')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('حفظ', 'Save'))),
+        ],
+      ),
+    );
+    if (ok == true) await _do(() => Api.i.post('jobbuy', {'id': widget.id, 'travel': t.text.trim().isEmpty ? '0' : t.text.trim()}), ok: L.t('حُفظ ✓', 'Saved ✓'));
+  }
+
   Future<void> _dispatch() async {
     final d = widget.board._d!;
     final cls = List<Map>.from(d['cleaners'] as List);
@@ -429,6 +556,22 @@ class _ManagerJobState extends State<ManagerJob> {
               if (addr.isNotEmpty) OutlinedButton.icon(onPressed: () => maps(addr), icon: const Icon(Icons.directions), label: Text(L.t('الخريطة', 'Map'))),
             ]),
           ]),
+          // Shopping list, travel fee, receipts
+          if (st != 'cancelled')
+            Section(L.t('🛒 مشتريات ومواصلات', '🛒 Shopping and travel'), [
+              if ('${job['buy'] ?? ''}'.isNotEmpty) Text('🛒 ${job['buy']}'),
+              if ('${job['travel'] ?? ''}'.isNotEmpty) Text(L.t('🚌 أجرة مواصلات £${job['travel']}', '🚌 Travel fee £${job['travel']}')),
+              for (final e in ((job['exp'] as List?) ?? []))
+                InkWell(
+                  onTap: '${e['url'] ?? ''}'.isEmpty ? null : () => openUrl('${e['url']}'),
+                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('🧾 £${e['amt']} ${e['what'] ?? ''}  ${'${e['url'] ?? ''}'.isEmpty ? '' : L.t('(صورة)', '(photo)')}', style: const TextStyle(color: kNavy2))),
+                ),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                OutlinedButton.icon(onPressed: _busy ? null : _shop, icon: const Icon(Icons.shopping_cart_outlined), label: Text(L.t('قائمة شراء', 'Shopping list'))),
+                OutlinedButton.icon(onPressed: _busy ? null : _travelFee, icon: const Icon(Icons.directions_bus_outlined), label: Text(L.t('أجرة مواصلات', 'Travel fee'))),
+              ]),
+            ]),
           // Dispatch
           if (st == 'new' || st == 'sent')
             Section(st == 'new' ? L.t('أرسله إلى منظّف', 'Send to a cleaner') : '${L.t('أُرسل إلى', 'Sent to')} ${job['clname']} · ${hm(job['sent_at'] as int? ?? 0)}', [
@@ -547,6 +690,56 @@ class CleanersTab extends StatelessWidget {
     }
   }
 
+  Future<void> _pay(BuildContext ctx, Map c) async {
+    final p = Map<String, dynamic>.from((c['pay'] as Map?) ?? {});
+    var type = '${p['type'] ?? 'piece'}', period = '${p['period'] ?? 'week'}';
+    var payday = (p['payday'] as num?)?.toInt() ?? 5;
+    final rate = TextEditingController(text: '${p['rate'] ?? ''}');
+    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const wdAr = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+    final ok = await showDialog<bool>(
+      context: ctx,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) => AlertDialog(
+          title: Text(L.t('💷 أجر ${c['name']}', '💷 Pay for ${c['name']}')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Wrap(spacing: 6, children: [
+                for (final t in [['piece', L.t('بالقطعة (لكل عمل)', 'Per job')], ['hour', L.t('بالساعة', 'Per hour')], ['salary', L.t('راتب', 'Salary')]])
+                  ChoiceChip(label: Text(t[1]), selected: type == t[0], onSelected: (_) => set(() => type = t[0])),
+              ]),
+              const SizedBox(height: 10),
+              TextField(controller: rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: type == 'hour' ? L.t('£ للساعة', '£ per hour') : (type == 'salary' ? L.t('£ الراتب', '£ salary') : L.t('£ لكل عمل', '£ per job')))),
+              if (type == 'salary') ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, children: [
+                  ChoiceChip(label: Text(L.t('أسبوعي', 'Weekly')), selected: period == 'week', onSelected: (_) => set(() {
+                    period = 'week';
+                    if (payday > 7) payday = 5;
+                  })),
+                  ChoiceChip(label: Text(L.t('شهري', 'Monthly')), selected: period == 'month', onSelected: (_) => set(() => period = 'month')),
+                ]),
+                const SizedBox(height: 10),
+                Text(L.t('يوم القبض', 'Pay day'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (period == 'week')
+                  Wrap(spacing: 4, children: [for (var i = 1; i <= 7; i++) ChoiceChip(label: Text(L.ar ? wdAr[i - 1] : wd[i - 1]), selected: payday == i, onSelected: (_) => set(() => payday = i))])
+                else
+                  DropdownButton<int>(value: payday.clamp(1, 28), items: [for (var i = 1; i <= 28; i++) DropdownMenuItem(value: i, child: Text(L.t('يوم $i', 'Day $i')))], onChanged: (v) => set(() => payday = v ?? payday)),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(L.t('إلغاء', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(L.t('حفظ', 'Save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !ctx.mounted) return;
+    final saved = await run(ctx, () => Api.i.post('cleaners', {'do': 'pay', 'id': c['id'], 'type': type, 'rate': rate.text.trim(), 'period': period, 'payday': payday}), ok: L.t('حُفظ ✓', 'Saved ✓'));
+    if (saved) await reload(quiet: true);
+  }
+
   Future<void> _add(BuildContext ctx) async {
     final name = TextEditingController(), phone = TextEditingController(), email = TextEditingController(), pin = TextEditingController();
     final ok = await showDialog<bool>(
@@ -641,8 +834,13 @@ class CleanersTab extends StatelessWidget {
             Card(
               margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
               child: ListTile(
-                title: Text('${c['name']} ${c['push'] as int > 0 ? '🔔' : '🔕'}'),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _CleanerPay(c: c, d: d, reload: reload))),
+                title: Text('${c['name']}'),
                 subtitle: Text([
+                  L.t('هذا الأسبوع ${weekWork(d['jobs'] as List, cleaner: c['id'] as int).$1} عمل · ${hrs(weekWork(d['jobs'] as List, cleaner: c['id'] as int).$2)}', 'This week ${weekWork(d['jobs'] as List, cleaner: c['id'] as int).$1} jobs · ${hrs(weekWork(d['jobs'] as List, cleaner: c['id'] as int).$2)}'),
+                  if (((c['locked'] as List?) ?? []).isNotEmpty) L.t('🔒 مقفول: ناقص ${(c['locked'] as List).join(', ')}', '🔒 Locked: missing ${(c['locked'] as List).join(', ')}'),
+                  if (((c['docs'] as List?) ?? []).any((x) => x['left'] is int && (x['left'] as int) <= 30)) L.t('📄 ورقة تنتهي قريبًا', '📄 paper expiring'),
+                  '💷 ${payText(c['pay'] as Map?)}',
                   '${c['phone'] ?? ''}',
                   c['pin'] == true ? L.t('لديه كلمة سر', 'has password') : L.t('بلا كلمة سر', 'no password'),
                   if (c['reset'] == true) L.t('🔑 نسي كلمة السر', '🔑 forgot password'),
@@ -670,6 +868,10 @@ class CleanersTab extends StatelessWidget {
                       }
                     }
                     if (v == 'call') call('${c['phone']}');
+                    if (v == 'pay' && context.mounted) await _pay(context, c);
+                    if (v == 'docs' && context.mounted) {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(L.t('أوراق ${c['name']}', "${c['name']}'s papers"))), body: DocsPage(docs: (c['docs'] as List?) ?? [], required: '${d['settings']['docs_req'] ?? ''}'.split(','), uid: c['id'] as int, reload: reload))));
+                    }
                     if (v == 'remove' && context.mounted) {
                       final yes = await showDialog<bool>(
                         context: context,
@@ -685,6 +887,8 @@ class CleanersTab extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: 'pay', child: Text(L.t('💷 الأجر (راتب / ساعة / قطعة)', '💷 Pay (salary / hour / per job)'))),
+                    if ('${d['settings']['docs']}' == '1') PopupMenuItem(value: 'docs', child: Text(L.t('📄 الأوراق (هوية، حق العمل...)', '📄 Papers (ID, right to work...)'))),
                     PopupMenuItem(value: 'pin', child: Text(L.t('🔑 ضع كلمة سر', '🔑 Set a password'))),
                     PopupMenuItem(value: 'link', child: Text(L.t('📲 أرسل رابط الدخول بواتساب', '📲 Send login link on WhatsApp'))),
                     if ('${c['phone'] ?? ''}'.isNotEmpty) PopupMenuItem(value: 'call', child: Text(L.t('📞 اتصال', '📞 Call'))),
@@ -726,6 +930,8 @@ class _SettingsTabState extends State<SettingsTab> {
   late bool _away = '${s['away']}' == '1';
   late bool _cash = '${s['pay_cash']}' != '0';
   late bool _review = '${s['review']}' != '0';
+  late bool _docs = '${s['docs']}' == '1';
+  late final Set<String> _docsReq = '${s['docs_req'] ?? ''}'.split(',').where((x) => x.isNotEmpty).toSet();
 
   Future<void> _save() async {
     await run(context, () async {
@@ -743,6 +949,8 @@ class _SettingsTabState extends State<SettingsTab> {
         'review': _review ? '1' : '0',
         'review_min': _reviewMin.text.trim(),
         'pp_me': _ppMe.text.trim(),
+        'docs': _docs ? '1' : '',
+        'docs_req': _docsReq.join(','),
       });
       await widget.reload(quiet: true);
     }, ok: L.t('حُفظت الإعدادات ✓', 'Settings saved ✓'));
@@ -778,6 +986,17 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         if (_auto == 'late') Padding(padding: const EdgeInsets.only(top: 10), child: f(_autoMin, L.t('المهلة بالدقائق', 'Wait (minutes)'), num: true)),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _away, onChanged: (v) => setState(() => _away = v), title: Text(L.t('أنا غائب (وزّع كل الطلبات تلقائيًا)', 'I am away (dispatch everything automatically)'))),
+      ]),
+      Section(L.t('أوراق المنظفين (اختياري)', "Cleaners' papers (optional)"), [
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _docs, onChanged: (v) => setState(() => _docs = v), title: Text(L.t('اطلب أوراق المنظفين (هوية، حق العمل، تأمين...)', 'Ask cleaners for papers (ID, right to work, insurance...)')), subtitle: Text(L.t('تذكير قبل انتهاء الصلاحية بـ30 يوم', 'Reminder 30 days before expiry'))),
+        if (_docs) ...[
+          Text(L.t('إلزامية: بدونها ما يوصل المنظف شغل', 'Required: without them the cleaner gets no jobs'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final k in docKinds.where((k) => k != 'other'))
+              FilterChip(label: Text('${docIcon(k)} ${docName(k)}'), selected: _docsReq.contains(k), onSelected: (v) => setState(() => v ? _docsReq.add(k) : _docsReq.remove(k))),
+          ]),
+        ],
       ]),
       Section(L.t('المراجعة والدفع', 'Review and payment'), [
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _review, onChanged: (v) => setState(() => _review = v), title: Text(L.t('أراجع الصور قبل إنهاء العمل', 'I check the photos before a job is done'))),
@@ -838,4 +1057,85 @@ String logWords(String s) {
       g(r'^price set £(.+)$', (m) => L.t('السعر £${m[1]}', 'Price set £${m[1]}')) ??
       g(r'^customer rated (.+)$', (m) => L.t('تقييم الزبون ${m[1]}', 'Customer rated ${m[1]}')) ??
       s;
+}
+
+
+/// One cleaner: pay register (jobs not paid yet, past payments) and "Record a payment".
+class _CleanerPay extends StatefulWidget {
+  const _CleanerPay({required this.c, required this.d, required this.reload});
+  final Map c;
+  final Map<String, dynamic> d;
+  final Future<void> Function({bool quiet}) reload;
+  @override
+  State<_CleanerPay> createState() => _CleanerPayState();
+}
+
+class _CleanerPayState extends State<_CleanerPay> {
+  late Map<String, dynamic> d = widget.d;
+
+  Future<void> _refresh() async {
+    await widget.reload(quiet: true);
+    try {
+      final b = (await Api.i.get('board') as Map).cast<String, dynamic>();
+      if (mounted) setState(() => d = b);
+    } catch (_) {}
+  }
+
+  Map get c => ((d['cleaners'] as List?) ?? []).firstWhere((x) => x['id'] == widget.c['id'], orElse: () => widget.c) as Map;
+
+  Future<void> _record(List<int> jobs, double total, double rec) async {
+    final amt = TextEditingController(text: (total + rec).toStringAsFixed(2)), note = TextEditingController();
+    var withRec = rec > 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) => AlertDialog(
+          title: Text(L.t('💷 دفعة لـ ${c['name']}', '💷 Payment to ${c['name']}')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(L.t('تغلق ${jobs.length} عمل', 'Settles ${jobs.length} job(s)')),
+            if (rec > 0) CheckboxListTile(contentPadding: EdgeInsets.zero, value: withRec, onChanged: (v) => set(() => withRec = v ?? false), title: Text(L.t('مع الإيصالات £${rec.toStringAsFixed(2)}', 'Include receipts £${rec.toStringAsFixed(2)}'))),
+            TextField(controller: amt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(prefixText: '£ ')),
+            const SizedBox(height: 8),
+            TextField(controller: note, decoration: InputDecoration(labelText: L.t('ملاحظة (نقدًا، تحويل...)', 'Note (cash, bank transfer...)'))),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(L.t('إلغاء', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(L.t('سجّل', 'Record'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final done = await run(context, () => Api.i.post('paid', {'id': c['id'], 'amount': amt.text.trim(), 'jobs': jobs, 'receipts': withRec ? '1' : '0', 'note': note.text.trim()}), ok: L.t('سُجّلت الدفعة. ترى المنظفة نفس السجل ✓', 'Payment recorded. The cleaner sees the same register ✓'));
+    if (done) await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wk = weekWork(d['jobs'] as List, cleaner: c['id'] as int);
+    return Scaffold(
+      appBar: AppBar(title: Text('${c['name']}')),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 40), children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.payments_outlined),
+              title: Text(payText(c['pay'] as Map?)),
+              subtitle: Text(L.t('هذا الأسبوع ${wk.$1} عمل · ${hrs(wk.$2)}', 'This week ${wk.$1} jobs · ${hrs(wk.$2)}')),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Ledger(
+            jobs: (d['jobs'] as List?) ?? [],
+            cleaner: c['id'] as int,
+            pay: (c['pay'] as Map?) ?? {},
+            payments: (c['payments'] as List?) ?? [],
+            expenses: (d['expenses'] as List?) ?? [],
+            onPay: _record,
+          ),
+        ]),
+      ),
+    );
+  }
 }

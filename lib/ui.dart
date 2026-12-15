@@ -341,3 +341,133 @@ class VersionText extends StatelessWidget {
         child: Text(versionText, textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: light ? Colors.white60 : Colors.black45)),
       );
 }
+
+/// Minutes a job took: from "started" to "check"/"done" (times kept by the server).
+int jobMins(Map j) {
+  final ts = (j['ts'] as Map?) ?? {};
+  final a = (ts['started'] as num?)?.toInt() ?? 0;
+  final b = ((ts['check'] ?? ts['done']) as num?)?.toInt() ?? 0;
+  if (a == 0 || b <= a) return 0;
+  return ((b - a) / 60).round().clamp(0, 16 * 60);
+}
+
+/// (jobs, minutes) finished since Monday 00:00 this week.
+(int, int) weekWork(List jobs, {int? cleaner}) {
+  final now = DateTime.now();
+  final mon = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1)).millisecondsSinceEpoch ~/ 1000;
+  var n = 0, m = 0;
+  for (final x in jobs) {
+    final j = x as Map;
+    if (cleaner != null && (j['cl'] as num?)?.toInt() != cleaner) continue;
+    final ts = (j['ts'] as Map?) ?? {};
+    final end = ((ts['check'] ?? ts['done']) as num?)?.toInt() ?? 0;
+    if (end < mon) continue;
+    n++;
+    m += jobMins(j);
+  }
+  return (n, m);
+}
+
+String hrs(int mins) => L.t('${mins ~/ 60}س ${mins % 60}د', '${mins ~/ 60}h ${mins % 60}m');
+
+
+/// Big home-page button: icon, title, one line under it, optional red badge.
+class HomeTile extends StatelessWidget {
+  const HomeTile({super.key, required this.icon, required this.label, required this.onTap, this.sub = '', this.badge = 0});
+  final IconData icon;
+  final String label;
+  final String sub;
+  final int badge;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: const Color(0xFFFFF6DC), borderRadius: BorderRadius.circular(10)),
+                  child: Icon(icon, color: kNavy2, size: 26),
+                ),
+                const Spacer(),
+                if (badge > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFFC53030), borderRadius: BorderRadius.circular(12)),
+                    child: Text('$badge', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ),
+              ]),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kNavy)),
+                if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              ]),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// How a cleaner is paid, in words: "£12/hour", "£40 per job", "£400 a week, paid Friday".
+String payText(Map? p) {
+  if (p == null || '${p['rate'] ?? ''}'.isEmpty || '${p['rate']}' == '0') return L.t('لم يحدد الأجر', 'Pay not set');
+  final r = '£${p['rate']}';
+  switch ('${p['type']}') {
+    case 'hour':
+      return L.t('$r بالساعة', '$r an hour');
+    case 'salary':
+      final week = p['period'] != 'month';
+      final dayN = (p['payday'] as num?)?.toInt() ?? 5;
+      const wd = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const wdAr = ['', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+      return week
+          ? L.t('راتب $r أسبوعيًا، يوم القبض ${wdAr[dayN.clamp(1, 7)]}', '$r salary a week, paid ${wd[dayN.clamp(1, 7)]}')
+          : L.t('راتب $r شهريًا، يوم القبض $dayN من الشهر', '$r salary a month, paid on day $dayN');
+    default:
+      return L.t('$r لكل عمل', '$r per job');
+  }
+}
+
+/// Next pay day for a salary, as yyyy-mm-dd.
+String nextPayday(Map p) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final n = (p['payday'] as num?)?.toInt() ?? 5;
+  DateTime d;
+  if (p['period'] == 'month') {
+    d = DateTime(now.year, now.month, n.clamp(1, 28));
+    if (d.isBefore(today)) d = DateTime(now.year, now.month + 1, n.clamp(1, 28));
+  } else {
+    d = today.add(Duration(days: (n.clamp(1, 7) - now.weekday + 7) % 7));
+  }
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+/// Earned this week and this month (piece / hour). Salary: the fixed amount.
+(double, double) earnings(Map? p, List jobs, {int? cleaner}) {
+  if (p == null) return (0, 0);
+  final rate = double.tryParse('${p['rate'] ?? ''}') ?? 0;
+  final now = DateTime.now();
+  final mon = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1)).millisecondsSinceEpoch ~/ 1000;
+  final m1 = DateTime(now.year, now.month, 1).millisecondsSinceEpoch ~/ 1000;
+  if (p['type'] == 'salary') return p['period'] == 'month' ? (rate * 12 / 52, rate) : (rate, rate * 52 / 12);
+  double w = 0, m = 0;
+  for (final x in jobs) {
+    final j = x as Map;
+    if (cleaner != null && (j['cl'] as num?)?.toInt() != cleaner) continue;
+    final ts = (j['ts'] as Map?) ?? {};
+    final end = ((ts['check'] ?? ts['done']) as num?)?.toInt() ?? 0;
+    if (end == 0) continue;
+    final v = p['type'] == 'hour' ? rate * jobMins(j) / 60 : rate;
+    if (end >= mon) w += v;
+    if (end >= m1) m += v;
+  }
+  return (w, m);
+}
+
+/// 2026-12-15
+String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

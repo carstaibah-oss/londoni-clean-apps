@@ -98,6 +98,10 @@ class Api {
     return name;
   }
 
+  /// For images that need the login (private papers).
+  Map<String, String> get authHeaders => _h;
+  Uri uri(String path, [Map<String, String>? q]) => _u(path, q);
+
   Map<String, String> get _h => {
         'Accept': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
