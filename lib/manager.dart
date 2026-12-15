@@ -597,6 +597,18 @@ class _ManagerJobState extends State<ManagerJob> {
               if ('${job['phone'] ?? ''}'.isNotEmpty) OutlinedButton.icon(onPressed: () => call('${job['phone']}'), icon: const Icon(Icons.call), label: Text(L.t('اتصل بالعميل', 'Call customer'))),
               if ('${job['phone'] ?? ''}'.isNotEmpty) OutlinedButton.icon(onPressed: () => wa('${job['phone']}'.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0'), '44'), L.t('تابع طلبك: ${job['status_url']}', 'Follow your booking: ${job['status_url']}')), icon: const Icon(Icons.chat), label: Text(L.t('رابط المتابعة', 'Status link'))),
               if (addr.isNotEmpty) OutlinedButton.icon(onPressed: () => maps(addr), icon: const Icon(Icons.directions), label: Text(L.t('الخريطة', 'Map'))),
+              if (job['cinv'] is Map && '${job['office'] ?? ''}'.isEmpty && '${job['price'] ?? ''}'.isNotEmpty) ...[
+                OutlinedButton.icon(
+                  onPressed: () => run(context, () async {
+                    final r = await Api.i.post('cinv', {'id': job['id']}) as Map;
+                    await _refresh();
+                    if (mounted) toast(context, r['sent'] == true ? L.t('🧾 انرسلت الفاتورة ${r['no']} للزبون', '🧾 Invoice ${r['no']} e-mailed to the customer') : L.t('🧾 الفاتورة ${r['no']} جاهزة (ماكو إيميل للزبون)', '🧾 Invoice ${r['no']} ready (customer has no e-mail)'));
+                  }),
+                  icon: const Icon(Icons.receipt_long),
+                  label: Text('${(job['cinv'] as Map)['no'] ?? ''}'.isEmpty ? L.t('أرسل فاتورة', 'Send invoice') : L.t('أعد إرسال ${(job['cinv'] as Map)['no']}', 'Resend ${(job['cinv'] as Map)['no']}')),
+                ),
+                if ('${(job['cinv'] as Map)['url'] ?? ''}'.isNotEmpty) OutlinedButton.icon(onPressed: () => openUrl('${(job['cinv'] as Map)['url']}'), icon: const Icon(Icons.open_in_new), label: Text(L.t('افتح الفاتورة', 'Open invoice'))),
+              ],
             ]),
           ]),
           // Shopping list, travel fee, receipts

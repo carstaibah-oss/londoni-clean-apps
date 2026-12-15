@@ -444,9 +444,14 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
     ];
   }
 
+
+  Widget _invBtn(Map s) => '${s['invoice'] ?? ''}'.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => openUrl('${s['invoice']}'), icon: const Icon(Icons.receipt_long), label: Text(L.t('🧾 الفاتورة', '🧾 Invoice'))));
+
   Widget _payBox(Map s) {
     final price = '${s['price'] ?? ''}';
-    if ('${s['paid'] ?? ''}'.isNotEmpty) return Section(L.t('الدفع', 'Payment'), [Text('£$price ✓ ${L.t('تم الدفع، شكرًا', 'Paid, thank you')}', style: const TextStyle(color: Color(0xFF2E9E5B), fontWeight: FontWeight.bold))]);
+    if ('${s['paid'] ?? ''}'.isNotEmpty) return Section(L.t('الدفع', 'Payment'), [Text('£$price ✓ ${L.t('تم الدفع، شكرًا', 'Paid, thank you')}', style: const TextStyle(color: Color(0xFF2E9E5B), fontWeight: FontWeight.bold)), _invBtn(s)]);
     if (price.isEmpty) {
       if ('${s['est'] ?? ''}'.isNotEmpty) return Section(L.t('السعر', 'Price'), [Text(L.t('تقديري £${s['est']}. سيؤكد المكتب السعر.', 'About £${s['est']}. The office will confirm the price.'))]);
       return const SizedBox.shrink();
@@ -458,6 +463,7 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
       if (s['can_pp'] == true) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => _pay('pp'), icon: const Icon(Icons.account_balance_wallet), label: const Text('PayPal'))),
       if ('${s['ppme'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => openUrl('${s['ppme']}'), icon: const Icon(Icons.account_balance_wallet), label: const Text('PayPal'))),
       if (s['cash'] == true) Padding(padding: const EdgeInsets.only(top: 8), child: Text(L.t('أو ادفع نقدًا للمنظّف', 'Or pay the cleaner in cash'), textAlign: TextAlign.center)),
+      _invBtn(s),
     ]);
   }
 
