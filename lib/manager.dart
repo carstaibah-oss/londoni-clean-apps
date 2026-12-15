@@ -272,6 +272,29 @@ class ManagerJob extends StatefulWidget {
 class _ManagerJobState extends State<ManagerJob> {
   bool _busy = false;
   Map<String, dynamic>? get j => widget.board.job(widget.id);
+  Timer? _t;
+  StreamSubscription? _ps;
+
+  // Keep the open job up to date: what the cleaner does shows here without going back.
+  Future<void> _refresh() async {
+    await widget.board.load(quiet: true);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _t = Timer.periodic(const Duration(seconds: 20), (_) => _refresh());
+    _ps = Push.events.listen((_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    _ps?.cancel();
+    super.dispose();
+  }
 
   Future<void> _do(Future<void> Function() f, {String? ok}) async {
     setState(() => _busy = true);
@@ -375,7 +398,7 @@ class _ManagerJobState extends State<ManagerJob> {
     return Scaffold(
       appBar: AppBar(title: Text('#${widget.id}'), actions: [Padding(padding: const EdgeInsets.all(12), child: StatusChip(st))]),
       body: Stack(children: [
-        ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+        RefreshIndicator(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
           Section(L.t('الطلب', 'Booking'), [
             JobInfo(job),
             if ('${job['email'] ?? ''}'.isNotEmpty) Text('✉ ${job['email']}'),
@@ -474,7 +497,7 @@ class _ManagerJobState extends State<ManagerJob> {
                 label: Text(L.t('إلغاء الطلب', 'Cancel job'), style: const TextStyle(color: Colors.red)),
               ),
             ),
-        ]),
+        ])),
         if (_busy) Container(color: Colors.black12, alignment: Alignment.center, child: const CircularProgressIndicator()),
       ]),
     );
