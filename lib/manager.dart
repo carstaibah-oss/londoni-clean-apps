@@ -498,7 +498,7 @@ class CleanersTab extends StatelessWidget {
           const SizedBox(height: 8),
           TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم الهاتف', 'Phone number'))),
           const SizedBox(height: 8),
-          TextField(controller: pin, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('كلمة سر لها (6 أحرف على الأقل)', 'Password for them (6+ characters)'), helperText: L.t('تدخل بالرقم وهذه الكلمة، بدون رابط', 'They log in with phone + this, no link needed'))),
+          TextField(controller: pin, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم سري لها (4 إلى 6 أرقام)', 'PIN for them (4 to 6 digits)'), helperText: L.t('تدخل بالرقم وهذه الكلمة، بدون رابط', 'They log in with phone + this, no link needed'))),
           const SizedBox(height: 8),
           TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('البريد (اختياري)', 'Email (optional)'))),
         ]),
@@ -585,7 +585,7 @@ class CleanersTab extends StatelessWidget {
                         context: context,
                         builder: (x) => AlertDialog(
                           title: Text(L.t('كلمة سر جديدة لـ ${c['name']}', 'New password for ${c['name']}')),
-                          content: TextField(controller: t, autofocus: true, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('6 أحرف على الأقل', '6+ characters'))),
+                          content: TextField(controller: t, autofocus: true, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('4 إلى 6 أرقام', '4 to 6 digits'))),
                           actions: [
                             TextButton(onPressed: () => Navigator.pop(x), child: Text(L.t('إلغاء', 'Cancel'))),
                             FilledButton(onPressed: () => Navigator.pop(x, t.text.trim()), child: Text(L.t('حفظ', 'Save'))),

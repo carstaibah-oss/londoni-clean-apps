@@ -58,8 +58,15 @@ class _LoginPageState extends State<LoginPage> {
       _err = null;
     });
     try {
-      await Api.i.login(_phone.text.trim(), _pin.text);
+      await Api.i.login(_phone.text.trim(), _pin.text, app: widget.manager ? 'manager' : 'cleaner');
       widget.onDone();
+    } on ApiError catch (e) {
+      if (e.status == 404 && !widget.manager) {
+        if (mounted) setState(() => _busy = false);
+        await _newNumber();
+        return;
+      }
+      setState(() => _err = '$e');
     } catch (e) {
       setState(() => _err = '$e');
     } finally {
@@ -89,6 +96,40 @@ class _LoginPageState extends State<LoginPage> {
       }
     } catch (e) {
       setState(() => _err = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Unknown number in the Cleaner app: ask only her name, then send the sign-up with the same phone + PIN.
+  Future<void> _newNumber() async {
+    final name = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (x) => AlertDialog(
+        title: Text(L.t('أهلًا! رقمك جديد', 'Welcome! New number')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(L.t('اكتبي اسمك، ونرسل طلبك للشركة.', 'Write your name and we send your sign-up to the office.')),
+          const SizedBox(height: 10),
+          TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: L.t('اسمك', 'Your name'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(x, true), child: Text(L.t('أرسل', 'Send'))),
+        ],
+      ),
+    );
+    if (go != true || name.text.trim().length < 2 || !mounted) return;
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await Api.i.post('join', {'name': name.text.trim(), 'phone': _phone.text.trim(), 'pin': _pin.text});
+      await Api.i.prefs.setString('join_phone', _phone.text.trim());
+      await Api.i.prefs.setString('join_pin', _pin.text);
+    } catch (e) {
+      _err = '$e';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -166,9 +207,10 @@ class _LoginPageState extends State<LoginPage> {
                         controller: _pin,
                         obscureText: _hide,
                         textDirection: TextDirection.ltr,
+                        keyboardType: widget.manager ? TextInputType.visiblePassword : TextInputType.number,
                         onSubmitted: (_) => _login(),
                         decoration: InputDecoration(
-                          labelText: L.t('كلمة السر', 'Password'),
+                          labelText: widget.manager ? L.t('كلمة السر', 'Password') : L.t('الرقم السري (4 إلى 6 أرقام)', 'PIN (4 to 6 digits)'),
                           prefixIcon: const Icon(Icons.lock),
                           suffixIcon: IconButton(icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide)),
                         ),
@@ -190,8 +232,10 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               const SizedBox(height: 16),
               Text(
-                L.t('أول مرة؟ اكتب رقمك واختر كلمة سر جديدة، وتدخل مباشرة (إذا الشركة أضافت رقمك). أو افتح رابط الواتساب من المدير.',
-                    'First time? Type your phone number and choose a new password, and you are in (if the office added your number). Or open the WhatsApp link from your manager.'),
+                widget.manager
+                    ? L.t('أول مرة؟ افتح رابط الدخول الذي وصلك على واتساب.', 'First time? Open the login link you got on WhatsApp.')
+                    : L.t('أول مرة؟ اكتبي رقمك واختاري رقمًا سريًا من 4 إلى 6 أرقام، واضغطي «دخول». تبقين داخلة دائمًا.',
+                        'First time? Type your phone number, choose a 4 to 6 digit PIN and tap "Log in". You stay logged in.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),
@@ -272,7 +316,7 @@ class _JoinPageState extends State<JoinPage> {
     final name = _name.text.trim(), phone = _phone.text.trim(), pin = _pin.text;
     String? e;
     if (name.length < 2 || phone.length < 9) e = L.t('اكتب اسمك ورقم هاتفك', 'Write your name and phone number');
-    if (e == null && pin.length < 6) e = L.t('كلمة السر 6 أحرف على الأقل', 'Password: at least 6 characters');
+    if (e == null && pin.length < 4) e = L.t('الرقم السري 4 أرقام على الأقل', 'PIN: at least 4 digits');
     if (e == null && pin != _pin2.text) e = L.t('كلمتا السر غير متطابقتين', 'The two passwords are different');
     if (e != null) return setState(() => _err = e);
     setState(() {
@@ -307,14 +351,15 @@ class _JoinPageState extends State<JoinPage> {
           controller: _pin,
           obscureText: _hide,
           textDirection: TextDirection.ltr,
+          keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: L.t('اختر كلمة سر (6 أحرف على الأقل)', 'Choose a password (6+ characters)'),
+            labelText: L.t('اختر رقمًا سريًا (4 إلى 6 أرقام)', 'Choose a PIN (4 to 6 digits)'),
             prefixIcon: const Icon(Icons.lock),
             suffixIcon: IconButton(icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide)),
           ),
         ),
         const SizedBox(height: 10),
-        TextField(controller: _pin2, obscureText: _hide, textDirection: TextDirection.ltr, onSubmitted: (_) => _send(), decoration: InputDecoration(labelText: L.t('اكتب كلمة السر مرة ثانية', 'Type the password again'), prefixIcon: const Icon(Icons.lock_outline))),
+        TextField(controller: _pin2, obscureText: _hide, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, onSubmitted: (_) => _send(), decoration: InputDecoration(labelText: L.t('اكتب كلمة السر مرة ثانية', 'Type the password again'), prefixIcon: const Icon(Icons.lock_outline))),
         if (_err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_err!, style: const TextStyle(color: Colors.red))),
         const SizedBox(height: 16),
         FilledButton(onPressed: _busy ? null : _send, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(L.t('أرسل الطلب', 'Send'))),

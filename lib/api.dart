@@ -176,8 +176,8 @@ class Api {
     await prefs.setString('me', jsonEncode(me));
   }
 
-  Future<void> login(String phone, String pin) async =>
-      _save((await post('tlogin', {'phone': phone, 'pin': pin, 'dev': 'android'})) as Map<String, dynamic>);
+  Future<void> login(String phone, String pin, {String app = ''}) async =>
+      _save((await post('tlogin', {'phone': phone, 'pin': pin, 'dev': 'android', 'app': app})) as Map<String, dynamic>);
 
   Future<void> loginLink(String code) async =>
       _save((await post('tin', {'code': code, 'dev': 'android'})) as Map<String, dynamic>);
