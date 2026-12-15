@@ -216,9 +216,11 @@ class _JobTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = '${j['st']}';
+    final urg = '${j['urgent']}' == '1' && st != 'done' && st != 'cancelled';
     return Card(
+      color: urg ? const Color(0xFFFFF1F1) : null,
       margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: St.color(st), width: 2)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: urg ? const Color(0xFFC53030) : St.color(st), width: urg ? 3 : 2)),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -231,6 +233,7 @@ class _JobTile extends StatelessWidget {
               Expanded(child: Text('${ukD(j['date'])} ${j['time'] ?? ''}', overflow: TextOverflow.ellipsis)),
               StatusChip(st),
             ]),
+            if (urg) const UrgentTag(),
             const SizedBox(height: 4),
             Text('${j['addr'] ?? ''} ${j['pc'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
             Text([j['size'], j['type'], if ('${j['clname']}'.isNotEmpty) '👤 ${j['clname']}', if ('${j['price']}'.isNotEmpty) '£${j['price']}${'${j['paid']}'.isNotEmpty ? ' ✓' : ''}'].where((x) => x != null && '$x'.isNotEmpty).join(' · '),

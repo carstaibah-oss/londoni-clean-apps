@@ -184,9 +184,11 @@ class _JobCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = '${j['st']}';
     final isToday = j['date'] == today;
+    final urg = '${j['urgent']}' == '1' && st != 'done' && st != 'cancelled';
     return Card(
+      color: urg ? const Color(0xFFFFF1F1) : null,
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: St.color(st), width: 2)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: urg ? const Color(0xFFC53030) : St.color(st), width: urg ? 3 : 2)),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -199,6 +201,7 @@ class _JobCard extends StatelessWidget {
               const Spacer(),
               StatusChip(st),
             ]),
+            if (urg) const UrgentTag(),
             const SizedBox(height: 6),
             JobInfo(j, showCustomer: false),
             if (st == 'started' && (j['fix'] as List? ?? []).isNotEmpty)

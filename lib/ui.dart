@@ -211,3 +211,17 @@ class LangButton extends StatelessWidget {
         child: Text(L.ar ? 'EN' : 'ع', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       );
 }
+
+/// Red "URGENT: next tenant waiting" tag on a job card.
+class UrgentTag extends StatelessWidget {
+  const UrgentTag({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: const Color(0xFFC53030), borderRadius: BorderRadius.circular(8)),
+          child: Text('🚨 URGENT · ${L.t('المستأجر ينتظر', 'next tenant waiting')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
+      );
+}
