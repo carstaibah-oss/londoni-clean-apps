@@ -416,22 +416,40 @@ class _CleanerJobState extends State<CleanerJob> {
   Future<void> _reject() async {
     final c = TextEditingController();
     final back = '${j['st']}' == 'accepted';
+    final tm = RegExp(r'^\d{1,2}:\d{2}$').hasMatch('${j['time']}') ? '${j['time']}'.padLeft(5, '0') : '08:00';
+    final at = DateTime.tryParse('${j['date']} $tm');
+    final late = back && at != null && at.difference(DateTime.now()).inHours < 24;
+    var emerg = false;
     final why = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
         title: Text(back ? L.t('ما تگدر تروح؟', "Can't go?") : L.t('رفض العمل', 'Reject job')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (back) Text(L.t('العمل يروح لمنظفة ثانية، وإنتِ تنزلين لآخر الدور.', 'The job goes to another cleaner, and you move to the end of the list.'), style: const TextStyle(color: Colors.black54)),
+          if (late)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              color: const Color(0xFFFFEBEE),
+              child: Text(L.t('⚠ العمل بعد أقل من 24 ساعة. الإرجاع المتأخر ينحسب عليك، وممكن تنشالين من التطبيق إلا إذا كان ظرف طارئ.', '⚠ The job is less than 24 hours away. Late give-backs are counted and can get you removed, unless it is an emergency.'), style: const TextStyle(color: Color(0xFFC62828), fontWeight: FontWeight.w600)),
+            ),
+          if (back) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              ChoiceChip(label: Text(L.t('🚑 ظرف طارئ ما بإيدي', '🚑 Emergency, not my fault')), selected: emerg, onSelected: (_) => set(() => emerg = true)),
+              ChoiceChip(label: Text(L.t('سبب ثاني', 'Other reason')), selected: !emerg, onSelected: (_) => set(() => emerg = false)),
+            ]),
+          ],
           TextField(controller: c, decoration: InputDecoration(labelText: L.t('السبب (اختياري)', 'Reason (optional)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(L.t('إلغاء', 'Cancel'))),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700), onPressed: () => Navigator.pop(ctx, c.text), child: Text(back ? L.t('أرجع العمل', 'Give it back') : L.t('رفض', 'Reject'))),
         ],
-      ),
+      )),
     );
     if (why == null) return;
-    await _act('rej', extra: {'why': why});
+    await _act('rej', extra: {'why': why, if (emerg) 'emerg': '1'});
   }
 
   /// Harassment or danger: leave, call 999, the office is alerted at once.

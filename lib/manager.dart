@@ -850,6 +850,7 @@ class CleanersTab extends StatelessWidget {
                 title: Text('${c['name']}'),
                 subtitle: Text([
                   L.t('هذا الأسبوع ${weekWork(d['jobs'] as List, cleaner: c['id'] as int).$1} عمل · ${hrs(weekWork(d['jobs'] as List, cleaner: c['id'] as int).$2)}', 'This week ${weekWork(d['jobs'] as List, cleaner: c['id'] as int).$1} jobs · ${hrs(weekWork(d['jobs'] as List, cleaner: c['id'] as int).$2)}'),
+                  if (((c['drops'] as List?) ?? []).where((x) => x['ok'] != 1).isNotEmpty) L.t('⚠ ${((c['drops'] as List).where((x) => x['ok'] != 1)).length} إرجاع متأخر', '⚠ ${((c['drops'] as List).where((x) => x['ok'] != 1)).length} late give-back(s)'),
                   if (((c['locked'] as List?) ?? []).isNotEmpty) L.t('🔒 مقفول: ناقص ${(c['locked'] as List).join(', ')}', '🔒 Locked: missing ${(c['locked'] as List).join(', ')}'),
                   if (((c['docs'] as List?) ?? []).any((x) => x['left'] is int && (x['left'] as int) <= 30)) L.t('📄 ورقة تنتهي قريبًا', '📄 paper expiring'),
                   '💷 ${payText(c['pay'] as Map?)}',
@@ -881,6 +882,35 @@ class CleanersTab extends StatelessWidget {
                     }
                     if (v == 'call') call('${c['phone']}');
                     if (v == 'pay' && context.mounted) await _pay(context, c);
+                    if (v == 'drops' && context.mounted) {
+                      await showDialog(
+                        context: context,
+                        builder: (x) => AlertDialog(
+                          title: Text(L.t('إرجاع متأخر: ${c['name']}', 'Late give-backs: ${c['name']}')),
+                          content: SizedBox(
+                            width: 400,
+                            child: ListView(shrinkWrap: true, children: [
+                              for (final dr in (c['drops'] as List? ?? []))
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text('#${dr['job']} · ${ukD(DateTime.fromMillisecondsSinceEpoch(toInt(dr['t']) * 1000).toIso8601String().substring(0, 10))}${dr['emerg'] == 1 ? ' · 🚑' : ''}'),
+                                  subtitle: Text('${dr['why'] ?? ''}'.isEmpty ? L.t('بلا سبب', 'no reason') : '${dr['why']}'),
+                                  trailing: dr['ok'] == 1
+                                      ? Text(L.t('معذورة ✓', 'Excused ✓'))
+                                      : TextButton(
+                                          onPressed: () async {
+                                            Navigator.pop(x);
+                                            await run(context, () => Api.i.post('cleaners', {'do': 'excuse', 'id': c['id'], 't': dr['t'], 'job': dr['job']}), ok: L.t('تم العذر ✓', 'Excused ✓'));
+                                            await reload(quiet: true);
+                                          },
+                                          child: Text(L.t('اعذرها', 'Excuse'))),
+                                ),
+                            ]),
+                          ),
+                          actions: [TextButton(onPressed: () => Navigator.pop(x), child: Text(L.t('إغلاق', 'Close')))],
+                        ),
+                      );
+                    }
                     if (v == 'docs' && context.mounted) {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(L.t('أوراق ${c['name']}', "${c['name']}'s papers"))), body: DocsPage(docs: (c['docs'] as List?) ?? [], required: '${d['settings']['docs_req'] ?? ''}'.split(','), uid: c['id'] as int, reload: reload))));
                     }
@@ -900,6 +930,7 @@ class CleanersTab extends StatelessWidget {
                   },
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'pay', child: Text(L.t('💷 الأجر (راتب / ساعة / قطعة)', '💷 Pay (salary / hour / per job)'))),
+                    if (((c['drops'] as List?) ?? []).isNotEmpty) PopupMenuItem(value: 'drops', child: Text(L.t('⚠ الإرجاع المتأخر', '⚠ Late give-backs'))),
                     if ('${d['settings']['docs']}' == '1') PopupMenuItem(value: 'docs', child: Text(L.t('📄 الأوراق (هوية، حق العمل...)', '📄 Papers (ID, right to work...)'))),
                     PopupMenuItem(value: 'pin', child: Text(L.t('🔑 ضع كلمة سر', '🔑 Set a password'))),
                     PopupMenuItem(value: 'link', child: Text(L.t('📲 أرسل رابط الدخول بواتساب', '📲 Send login link on WhatsApp'))),
