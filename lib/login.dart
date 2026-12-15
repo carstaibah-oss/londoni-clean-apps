@@ -67,6 +67,38 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// A sign-up waiting for the office: try to log in with what the cleaner typed when signing up.
+  Future<void> _check() async {
+    final ph = Api.i.prefs.getString('join_phone') ?? '', pin = Api.i.prefs.getString('join_pin') ?? '';
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await Api.i.login(ph, pin);
+      await Api.i.prefs.remove('join_phone');
+      await Api.i.prefs.remove('join_pin');
+      widget.onDone();
+    } on ApiError catch (e) {
+      if (e.status == 403 && e.message.contains('approve')) {
+        setState(() => _err = L.t('لسه ما وافقت الشركة. حاول بعدين.', 'The office has not approved it yet. Try again later.'));
+      } else {
+        await Api.i.prefs.remove('join_phone');
+        await Api.i.prefs.remove('join_pin');
+        setState(() => _err = '$e');
+      }
+    } catch (e) {
+      setState(() => _err = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _join() async {
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const JoinPage()));
+    if (ok == true && mounted) setState(() => _err = null);
+  }
+
   Future<void> _forgot() async {
     if (_phone.text.trim().isEmpty) {
       setState(() => _err = L.t('اكتب رقم هاتفك أولًا', 'Type your phone number first'));
@@ -98,6 +130,31 @@ class _LoginPageState extends State<LoginPage> {
               const SizedBox(height: 16),
               if (widget.linkCode != null && _busy)
                 const Center(child: CircularProgressIndicator(color: kGold))
+              else if (!widget.manager && Api.i.prefs.getString('join_phone') != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const Icon(Icons.hourglass_top, color: kGold, size: 40),
+                      const SizedBox(height: 8),
+                      Text(L.t('طلبك وصل للشركة ✓', 'The office got your sign-up ✓'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Text(L.t('ننتظر موافقتهم. بعد الموافقة اضغط «تحقق» وتدخل مباشرة.', 'Waiting for them to approve it. Then tap "Check" to log in.'), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: _busy ? null : _check, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(L.t('تحقق', 'Check'))),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                await Api.i.prefs.remove('join_phone');
+                                await Api.i.prefs.remove('join_pin');
+                                setState(() => _err = null);
+                              },
+                        child: Text(L.t('عندي حساب، أدخل بالرقم وكلمة السر', 'I have an account: log in')),
+                      ),
+                    ]),
+                  ),
+                )
               else
                 Card(
                   child: Padding(
@@ -119,6 +176,10 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 16),
                       FilledButton(onPressed: _busy ? null : _login, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(L.t('دخول', 'Log in'))),
                       TextButton(onPressed: _busy ? null : _forgot, child: Text(L.t('نسيت كلمة السر؟', 'Forgot password?'))),
+                      if (!widget.manager) ...[
+                        const Divider(),
+                        OutlinedButton.icon(onPressed: _busy ? null : _join, icon: const Icon(Icons.person_add), label: Text(L.t('سجّل كمنظّف جديد', 'Sign up as a new cleaner'))),
+                      ],
                     ]),
                   ),
                 ),
@@ -189,6 +250,76 @@ class _AccountSheetState extends State<AccountSheet> {
           },
           label: Text(L.t('تسجيل الخروج', 'Log out')),
         ),
+      ]),
+    );
+  }
+}
+
+
+/// New cleaner signs up: name, phone, password. The office approves it on the board.
+class JoinPage extends StatefulWidget {
+  const JoinPage({super.key});
+  @override
+  State<JoinPage> createState() => _JoinPageState();
+}
+
+class _JoinPageState extends State<JoinPage> {
+  final _name = TextEditingController(), _phone = TextEditingController(), _pin = TextEditingController(), _pin2 = TextEditingController();
+  bool _busy = false, _hide = true;
+  String? _err;
+
+  Future<void> _send() async {
+    final name = _name.text.trim(), phone = _phone.text.trim(), pin = _pin.text;
+    String? e;
+    if (name.length < 2 || phone.length < 9) e = L.t('اكتب اسمك ورقم هاتفك', 'Write your name and phone number');
+    if (e == null && pin.length < 6) e = L.t('كلمة السر 6 أحرف على الأقل', 'Password: at least 6 characters');
+    if (e == null && pin != _pin2.text) e = L.t('كلمتا السر غير متطابقتين', 'The two passwords are different');
+    if (e != null) return setState(() => _err = e);
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await Api.i.post('join', {'name': name, 'phone': phone, 'pin': pin});
+      await Api.i.prefs.setString('join_phone', phone);
+      await Api.i.prefs.setString('join_pin', pin);
+      if (mounted) Navigator.pop(context, true);
+    } catch (x) {
+      setState(() => _err = '$x');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final co = Api.i.company.isNotEmpty ? Api.i.company : Api.i.host;
+    return Scaffold(
+      appBar: AppBar(title: Text(L.t('سجّل كمنظّف', 'Sign up as a cleaner'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text(L.t('ستنضم إلى: $co', 'You are joining: $co'), style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: L.t('اسمك', 'Your name'), prefixIcon: const Icon(Icons.person))),
+        const SizedBox(height: 10),
+        TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم الهاتف (واتساب)', 'Phone number (WhatsApp)'), prefixIcon: const Icon(Icons.phone))),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _pin,
+          obscureText: _hide,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            labelText: L.t('اختر كلمة سر (6 أحرف على الأقل)', 'Choose a password (6+ characters)'),
+            prefixIcon: const Icon(Icons.lock),
+            suffixIcon: IconButton(icon: Icon(_hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => _hide = !_hide)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: _pin2, obscureText: _hide, textDirection: TextDirection.ltr, onSubmitted: (_) => _send(), decoration: InputDecoration(labelText: L.t('اكتب كلمة السر مرة ثانية', 'Type the password again'), prefixIcon: const Icon(Icons.lock_outline))),
+        if (_err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_err!, style: const TextStyle(color: Colors.red))),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _busy ? null : _send, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(L.t('أرسل الطلب', 'Send'))),
+        const SizedBox(height: 8),
+        Text(L.t('الشركة توافق على طلبك، وبعدها تدخل بالرقم وكلمة السر.', 'The office approves your sign-up, then you log in with your phone and password.'), style: const TextStyle(color: Colors.black54)),
       ]),
     );
   }

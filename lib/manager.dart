@@ -523,11 +523,43 @@ class CleanersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cls = List<Map>.from(d['cleaners'] as List);
+    final pend = List<Map>.from((d['pending'] as List?) ?? []);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(backgroundColor: kGold, onPressed: () => _add(context), icon: const Icon(Icons.person_add), label: Text(L.t('أضف منظّفًا', 'Add cleaner'))),
       body: RefreshIndicator(
         onRefresh: () => reload(),
         child: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+          if (pend.isNotEmpty)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 10, 12, 5),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: kGold, width: 2)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('🆕 ${L.t('طلبات انضمام جديدة', 'New sign-ups')}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                for (final c in pend)
+                  ListTile(
+                    title: Text('${c['name']}'),
+                    subtitle: Text('${c['phone'] ?? ''}', textDirection: TextDirection.ltr),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: L.t('رفض', 'Decline'),
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () async {
+                          await run(context, () => Api.i.post('cleaners', {'do': 'decline', 'id': c['id']}));
+                          await reload(quiet: true);
+                        },
+                      ),
+                      FilledButton(
+                        onPressed: () async {
+                          final ok = await run(context, () => Api.i.post('cleaners', {'do': 'approve', 'id': c['id']}),
+                              ok: L.t('تم القبول. يدخل الآن برقمه وكلمة سرّه.', 'Approved. They can log in now with their phone and password.'));
+                          if (ok) await reload(quiet: true);
+                        },
+                        child: Text(L.t('قبول', 'Approve')),
+                      ),
+                    ]),
+                  ),
+              ]),
+            ),
           if (cls.isEmpty) Empty(L.t('لا يوجد منظفون بعد', 'No cleaners yet')),
           for (final c in cls)
             Card(
