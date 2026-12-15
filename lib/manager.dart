@@ -504,7 +504,7 @@ class _ManagerJobState extends State<ManagerJob> {
           Section(L.t('السجل', 'History'), [
             for (final s in St.order) if ((ts[s] as int? ?? 0) > 0) Row(children: [CircleAvatar(radius: 5, backgroundColor: St.color(s)), const SizedBox(width: 8), Text('${St.name(s)} · ${hm(ts[s] as int)}')]),
             const Divider(),
-            for (final l in ((job['log'] as List?) ?? []).reversed) Text('$l', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            for (final l in ((job['log'] as List?) ?? []).reversed) logLine(l),
           ]),
           if (st != 'done' && st != 'cancelled')
             Padding(
@@ -789,4 +789,53 @@ class _SettingsTabState extends State<SettingsTab> {
       Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: Text(L.t('حفظ الإعدادات', 'Save settings')))),
     ]);
   }
+}
+
+
+/// One history line in plain words: "03:01 · 15/12   Finished, waiting for your check: Sara".
+Widget logLine(dynamic l) {
+  var when = '', what = '$l';
+  if (l is List && l.length >= 2) {
+    when = '${l[0]}';
+    what = '${l[1]}';
+  }
+  final m = RegExp(r'^\d{4}-(\d{2})-(\d{2}) (\d{2}:\d{2})').firstMatch(when);
+  if (m != null) when = '${m[3]} · ${m[2]}/${m[1]}';
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(width: 86, child: Text(when, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12, color: Colors.black45))),
+      Expanded(child: Text(logWords(what), style: const TextStyle(fontSize: 13, color: Colors.black87))),
+    ]),
+  );
+}
+
+String logWords(String s) {
+  String? g(String re, String Function(Match) f) {
+    final m = RegExp(re).firstMatch(s);
+    return m == null ? null : f(m);
+  }
+
+  return g(r'^ordered from the QR code inside the flat$', (_) => L.t('طلب من كود الشقة', 'Ordered from the flat QR code')) ??
+      g(r'^booked by customer', (_) => L.t('حجز الزبون', 'Booked by the customer')) ??
+      g(r'^ordered by office (.+)$', (m) => L.t('طلب من المكتب: ${m[1]}', 'Ordered by office: ${m[1]}')) ??
+      g(r'^AUTO-sent to (.+)$', (m) => L.t('أُرسل تلقائيًا إلى ${m[1]}', 'Sent automatically to ${m[1]}')) ??
+      g(r'^sent to (.+)$', (m) => L.t('أُرسل إلى ${m[1]}', 'Sent to ${m[1]}')) ??
+      g(r'^auto: no free cleaner$', (_) => L.t('التوزيع التلقائي: لا يوجد منظف متاح', 'Auto dispatch: nobody free')) ??
+      g(r'^no answer in (\d+) min from (.+)$', (m) => L.t('لم يرد ${m[2]} خلال ${m[1]} دقيقة', 'No answer from ${m[2]} in ${m[1]} min')) ??
+      g(r'^accepted by (.+)$', (m) => L.t('قبل ${m[1]} العمل', 'Accepted by ${m[1]}')) ??
+      g(r'^rejected by ([^:]+)(?:: (.*))?$', (m) => L.t('رفض ${m[1]}', 'Rejected by ${m[1]}') + (m[2] != null ? ' – ${m[2]}' : '')) ??
+      g(r'^before photo added$', (_) => L.t('أضيفت صورة قبل', 'BEFORE photo added')) ??
+      g(r'^after photo added$', (_) => L.t('أضيفت صورة بعد', 'AFTER photo added')) ??
+      g(r'^started by (.+)$', (m) => L.t('بدأ ${m[1]} العمل', 'Started by ${m[1]}')) ??
+      g(r'^finished, waiting for check: ([^(]+?)\s*(\(checklist.*)?$', (m) => L.t('انتهى ${m[1]}، بانتظار مراجعتك', '${m[1]} finished, waiting for your check')) ??
+      g(r'^sent again for check by ([^(]+?)\s*(\(checklist.*)?$', (m) => L.t('أعاده ${m[1]} للمراجعة', 'Sent again for check by ${m[1]}')) ??
+      g(r'^finished by ([^(]+?)\s*(\(checklist.*)?$', (m) => L.t('انتهى ${m[1]}', 'Finished by ${m[1]}')) ??
+      g(r'^fix asked by ([^:]+): (.*)$', (m) => L.t('طلب ${m[1]} تحسينًا: ${m[2]}', '${m[1]} asked for a fix: ${m[2]}')) ??
+      g(r'^approved by (.+)$', (m) => L.t('وافق ${m[1]}', 'Approved by ${m[1]}')) ??
+      g(r'^cancelled by manager$', (_) => L.t('ألغاه المدير', 'Cancelled by the manager')) ??
+      g(r'^cancelled by the office$', (_) => L.t('ألغاه المكتب', 'Cancelled by the office')) ??
+      g(r'^price set £(.+)$', (m) => L.t('السعر £${m[1]}', 'Price set £${m[1]}')) ??
+      g(r'^customer rated (.+)$', (m) => L.t('تقييم الزبون ${m[1]}', 'Customer rated ${m[1]}')) ??
+      s;
 }
