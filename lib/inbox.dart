@@ -142,3 +142,50 @@ class _JobNoticesState extends State<JobNotices> {
     );
   }
 }
+
+/// Cleaner: tick the offices she likes; their jobs come to her first.
+class FavOfficesPage extends StatefulWidget {
+  const FavOfficesPage({super.key, required this.offices, required this.chosen, required this.reload});
+  final List offices;
+  final List chosen;
+  final Future<void> Function({bool quiet}) reload;
+  @override
+  State<FavOfficesPage> createState() => _FavOfficesPageState();
+}
+
+class _FavOfficesPageState extends State<FavOfficesPage> {
+  late final Set<int> _on = {for (final x in widget.chosen) toInt(x)};
+  bool _busy = false;
+
+  Future<void> _toggle(int id, bool v) async {
+    setState(() {
+      v ? _on.add(id) : _on.remove(id);
+      _busy = true;
+    });
+    try {
+      await Api.i.post('cfav', {'ids': _on.join(',')});
+      await widget.reload(quiet: true);
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            L.t('حدّد المكاتب المفضلة لك. شغلها يوصلك أولاً، وإذا ما عندها شغل يوصلك أي شغل ثاني متوفر.', 'Tick the offices you like to work for. Their jobs come to you first. When they have no work, you still get other jobs.'),
+            style: const TextStyle(fontSize: 16),
+          ),
+        ),
+        for (final o in widget.offices)
+          CheckboxListTile(
+            value: _on.contains(toInt(o['id'])),
+            onChanged: _busy ? null : (v) => _toggle(toInt(o['id']), v ?? false),
+            title: Text('${o['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            secondary: const Icon(Icons.apartment, color: kNavy),
+          ),
+      ]);
+}
