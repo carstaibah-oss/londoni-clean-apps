@@ -190,8 +190,8 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               const SizedBox(height: 16),
               Text(
-                L.t('أول مرة؟ افتح رابط الدخول الذي أرسله لك المدير على واتساب (أو الصقه من «تغيير» فوق)، ثم اختر كلمة سرك من «حسابي».',
-                    'First time? Open the login link your manager sent you on WhatsApp (or paste it under "Change" above), then choose your password in "My account".'),
+                L.t('أول مرة؟ اكتب رقمك واختر كلمة سر جديدة، وتدخل مباشرة (إذا الشركة أضافت رقمك). أو افتح رابط الواتساب من المدير.',
+                    'First time? Type your phone number and choose a new password, and you are in (if the office added your number). Or open the WhatsApp link from your manager.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),
