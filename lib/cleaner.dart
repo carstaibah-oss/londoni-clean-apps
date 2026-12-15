@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
+import 'inbox.dart';
 import 'push.dart';
 import 'login.dart';
 import 'ui.dart';
@@ -120,6 +121,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
             setState(() {});
             widget.onLang();
           }),
+          InboxButton(unread: _d?['inbox'] as int? ?? 0, onClosed: () => _load(quiet: true)),
           IconButton(icon: const Icon(Icons.account_circle), onPressed: _account),
         ],
       ),
@@ -597,6 +599,7 @@ class _CleanerJobState extends State<CleanerJob> {
         RefreshIndicator(
           onRefresh: _reload,
           child: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+            JobNotices(job: widget.id),
             Section(L.t('تفاصيل العمل', 'Job details'), [
               JobInfo(j),
               const SizedBox(height: 8),

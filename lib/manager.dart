@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'inbox.dart';
 import 'push.dart';
 import 'login.dart';
 import 'ui.dart';
@@ -36,6 +37,28 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     _t = Timer.periodic(const Duration(seconds: 30), (_) => load(quiet: true));
     _ps = Push.events.listen((_) => load(quiet: true));
     _os = Push.opens.listen((_) => _openPending());
+    _pg = Push.pages.listen((_) => _openPendingPage());
+  }
+
+  StreamSubscription<String>? _pg;
+
+  /// A tapped notification about an office, a message, a receipt… opens that page.
+  void _openPendingPage() {
+    if (_d == null || !mounted || Push.pendingPage == null || Push.pendingJob != null) return;
+    final p = Push.takePage();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    switch (p) {
+      case 'clients':
+        _openClients();
+      case 'messages':
+        _openMessages();
+      case 'receipts':
+        _openReceipts();
+      case 'planner':
+        _openPlanner();
+      case 'cleaners':
+        _openCleaners();
+    }
   }
 
   StreamSubscription<int>? _os;
@@ -64,6 +87,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     _t?.cancel();
     _ps?.cancel();
     _os?.cancel();
+    _pg?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -86,6 +110,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
         _err = null;
       });
       if (Push.pendingJob != null) Future.microtask(_openPending);
+      if (Push.pendingPage != null) Future.microtask(_openPendingPage);
     } catch (e) {
       if (e is ApiError && e.status == 401) {
         widget.onLogout();
@@ -133,6 +158,10 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
   }
 
   void _openBoard() => _page(L.t('الطلبات', 'Jobs'), _board, actions: [IconButton(tooltip: L.t('طلب جديد', 'New job'), icon: const Icon(Icons.add_circle_outline), onPressed: () => _newJob())]);
+  void _openMessages() => _page(L.t('رسائل المنظفين', "Cleaners' messages"), () => MessagesPage(d: _d!, reload: load));
+  void _openPlanner() => _page(L.t('📅 المخطط', '📅 Planner'), () => PlansPage(d: _d!, reload: load, newJob: (p) => _newJob(plan: p)));
+  void _openClients() => _page(L.t('العملاء', 'Clients'), () => ClientsPage(cleaners: (_d!['cleaners'] as List?) ?? [], newJob: (o, l) => _newJob(office: o, offices: l)));
+  void _openReceipts() => _page(L.t('الإيصالات', 'Receipts'), () => ReceiptsPage(d: _d!, reload: load));
   void _openCleaners() => _page(L.t('المنظفون', 'Cleaners'), () => CleanersTab(d: _d!, reload: load));
 
   @override
@@ -178,6 +207,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
             setState(() {});
             widget.onLang();
           }),
+          InboxButton(unread: _d?['inbox'] as int? ?? 0, onClosed: () => load(quiet: true)),
           IconButton(icon: const Icon(Icons.account_circle), onPressed: _account),
         ],
       ),
@@ -213,10 +243,10 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
             children: [
               HomeTile(icon: Icons.dashboard_outlined, label: L.t('الطلبات', 'Jobs'), badge: n('new') + n('check'), sub: L.t('أرسل، راجع، ادفع', 'Send, check, payment'), onTap: _openBoard),
               HomeTile(icon: Icons.people_outline, label: L.t('المنظفون', 'Cleaners'), badge: _pendN, sub: L.t('الساعات والأجر', 'Hours and pay'), onTap: _openCleaners),
-              HomeTile(icon: Icons.mark_email_unread_outlined, label: L.t('الرسائل', 'Messages'), badge: unread, sub: L.t('إجازات وتأخير', 'Holidays, late'), onTap: () => _page(L.t('رسائل المنظفين', "Cleaners' messages"), () => MessagesPage(d: _d!, reload: load))),
-              HomeTile(icon: Icons.event_note, label: L.t('المخطط', 'Planner'), badge: duePlans, sub: L.t('${plans.length} قادم', '${plans.length} coming'), onTap: () => _page(L.t('📅 المخطط', '📅 Planner'), () => PlansPage(d: _d!, reload: load, newJob: (p) => _newJob(plan: p)))),
-              HomeTile(icon: Icons.apartment, label: L.t('العملاء', 'Clients'), sub: L.t('فنادق ومكاتب', 'Hotels and offices'), onTap: () => _page(L.t('العملاء', 'Clients'), () => ClientsPage(cleaners: (_d!['cleaners'] as List?) ?? [], newJob: (o, l) => _newJob(office: o, offices: l)))),
-              HomeTile(icon: Icons.receipt_long, label: L.t('الإيصالات', 'Receipts'), badge: unpaid, sub: L.t('مشتريات المنظفين', "Cleaners' shopping"), onTap: () => _page(L.t('الإيصالات', 'Receipts'), () => ReceiptsPage(d: _d!, reload: load))),
+              HomeTile(icon: Icons.mark_email_unread_outlined, label: L.t('الرسائل', 'Messages'), badge: unread, sub: L.t('إجازات وتأخير', 'Holidays, late'), onTap: _openMessages),
+              HomeTile(icon: Icons.event_note, label: L.t('المخطط', 'Planner'), badge: duePlans, sub: L.t('${plans.length} قادم', '${plans.length} coming'), onTap: _openPlanner),
+              HomeTile(icon: Icons.apartment, label: L.t('العملاء', 'Clients'), sub: L.t('فنادق ومكاتب', 'Hotels and offices'), onTap: _openClients),
+              HomeTile(icon: Icons.receipt_long, label: L.t('الإيصالات', 'Receipts'), badge: unpaid, sub: L.t('مشتريات المنظفين', "Cleaners' shopping"), onTap: _openReceipts),
               HomeTile(icon: Icons.settings_outlined, label: L.t('الإعدادات', 'Settings'), sub: L.t('التوزيع والأسعار', 'Dispatch and prices'), onTap: () => _page(L.t('الإعدادات', 'Settings'), () => SettingsTab(d: _d!, reload: load))),
               HomeTile(icon: Icons.person_outline, label: L.t('حسابي', 'My account'), sub: L.t('كلمة السر · خروج', 'Password · log out'), onTap: _account),
             ],
@@ -656,6 +686,7 @@ class _ManagerJobState extends State<ManagerJob> {
             ],
           ]),
           if ((job['rate'] as int? ?? 0) > 0) Section(L.t('تقييم العميل', 'Customer rating'), [Text('${'★' * (job['rate'] as int)} ${job['rtext'] ?? ''}', style: const TextStyle(color: kGold, fontSize: 18))]),
+          JobNotices(job: widget.id),
           // Timeline + log
           Section(L.t('السجل', 'History'), [
             for (final s in St.order) if ((ts[s] as int? ?? 0) > 0) Row(children: [CircleAvatar(radius: 5, backgroundColor: St.color(s)), const SizedBox(width: 8), Text('${St.name(s)} · ${hm(ts[s] as int)}')]),
