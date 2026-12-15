@@ -277,20 +277,21 @@ Future<bool> addReceipt(BuildContext context, int jobId) async {
               if (f != null) set(() => ph = f);
             },
             icon: Icon(ph == null ? Icons.photo_camera : Icons.check),
-            label: Text(ph == null ? L.t('صوّر الإيصال', 'Take a photo of the receipt') : L.t('تم تصوير الإيصال ✓', 'Receipt photo taken ✓')),
+            label: Text(ph == null ? L.t('صوّر الإيصال (اختياري)', 'Photo of the receipt (optional)') : L.t('تم تصوير الإيصال ✓', 'Receipt photo taken ✓')),
           ),
           const SizedBox(height: 10),
           TextField(controller: amt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('المبلغ £', 'Amount £'), prefixText: '£ ')),
           const SizedBox(height: 10),
           TextField(controller: what, decoration: InputDecoration(labelText: L.t('ماذا اشتريت؟', 'What did you buy?'))),
           const SizedBox(height: 14),
-          FilledButton(onPressed: ph == null ? null : () => Navigator.pop(ctx, true), child: Text(L.t('أرسل للمدير', 'Send to the manager'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(L.t('أرسل للمدير', 'Send to the manager'))),
         ]),
       ),
     ),
   );
-  if (ok != true || ph == null || !context.mounted) return false;
-  return run(context, () => Api.i.upload('expense', {'id': '$jobId', 'amount': amt.text.trim(), 'what': what.text.trim()}, ph!.path), ok: L.t('أُرسل الإيصال ✓', 'Receipt sent ✓'));
+  if (ok != true || !context.mounted) return false;
+  final f = {'id': '$jobId', 'amount': amt.text.trim(), 'what': what.text.trim()};
+  return run(context, () => ph != null ? Api.i.upload('expense', f, ph!.path) : Api.i.post('expense', f), ok: L.t('أُرسل الإيصال ✓', 'Receipt sent ✓'));
 }
 
 /// My pay: how I am paid, this week / month, next pay day, receipts to be paid back.
