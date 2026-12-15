@@ -38,10 +38,11 @@ class MainActivity : FlutterActivity() {
     // Flutter side asks for the same notification (sound + banner) through this channel.
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lc/notify").setMethodCallHandler { call, result ->
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lc/notify")
+        channel!!.setMethodCallHandler { call, result ->
             if (call.method == "show") {
                 try {
-                    showNotice(call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
+                    showNotice(call.argument<String>("title") ?: "", call.argument<String>("body") ?: "", call.argument<String>("job") ?: "")
                     result.success(true)
                 } catch (e: Exception) {
                     result.success(false)
@@ -50,10 +51,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun showNotice(title: String, body: String) {
+    private var channel: MethodChannel? = null
+
+    // Tapping our own notification (shown while the app was open) opens its job.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val job = intent.getStringExtra("lc_job")
+        if (!job.isNullOrEmpty()) channel?.invokeMethod("open", job)
+    }
+
+    private fun showNotice(title: String, body: String, job: String) {
         val nm = getSystemService(NotificationManager::class.java)
-        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("lc_job", job)
+        val reqCode = job.toIntOrNull() ?: 0
+        val pi = PendingIntent.getActivity(this, reqCode, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b: Notification.Builder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             b = Notification.Builder(this, "lc_jobs")

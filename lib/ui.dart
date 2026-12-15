@@ -134,19 +134,73 @@ class PhotoRow extends StatelessWidget {
   }
 }
 
-class _PhotoView extends StatelessWidget {
+/// Full-screen photos: swipe left/right, arrows, "2 / 5", pinch to zoom, next photos pre-loaded.
+class _PhotoView extends StatefulWidget {
   const _PhotoView(this.photos, this.start);
   final List photos;
   final int start;
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(backgroundColor: Colors.black),
-        body: PageView(
-          controller: PageController(initialPage: start),
-          children: [for (final p in photos) InteractiveViewer(child: Center(child: Image.network('${(p as Map)['url']}')))],
+  State<_PhotoView> createState() => _PhotoViewState();
+}
+
+class _PhotoViewState extends State<_PhotoView> {
+  late final PageController _pc = PageController(initialPage: widget.start);
+  late int _i = widget.start;
+  String _url(int i) => '${(widget.photos[i] as Map)['url']}';
+
+  void _pre(int i) {
+    for (final k in [i - 1, i + 1]) {
+      if (k >= 0 && k < widget.photos.length) precacheImage(NetworkImage(_url(k)), context);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pre(_i);
+  }
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  void _go(int d) => _pc.animateToPage(_i + d, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.photos.length;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, centerTitle: true, title: Text('${_i + 1} / $n')),
+      body: Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
+        PageView.builder(
+          controller: _pc,
+          itemCount: n,
+          onPageChanged: (i) {
+            setState(() => _i = i);
+            _pre(i);
+          },
+          itemBuilder: (_, i) => InteractiveViewer(
+            maxScale: 4,
+            child: Center(
+              child: Image.network(
+                _url(i),
+                gaplessPlayback: true,
+                loadingBuilder: (_, child, p) => p == null ? child : const Center(child: CircularProgressIndicator(color: Colors.white)),
+                errorBuilder: (_, _, _) => const Icon(Icons.broken_image, color: Colors.white54, size: 60),
+              ),
+            ),
+          ),
         ),
-      );
+        if (n > 1 && _i > 0)
+          Align(alignment: Alignment.centerLeft, child: IconButton(iconSize: 40, color: Colors.white70, onPressed: () => _go(-1), icon: const Icon(Icons.chevron_left))),
+        if (n > 1 && _i < n - 1)
+          Align(alignment: Alignment.centerRight, child: IconButton(iconSize: 40, color: Colors.white70, onPressed: () => _go(1), icon: const Icon(Icons.chevron_right))),
+      ])),
+    );
+  }
 }
 
 class Section extends StatelessWidget {

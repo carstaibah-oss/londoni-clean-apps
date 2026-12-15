@@ -32,6 +32,28 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
     _load();
     _t = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true));
     _ps = Push.events.listen((_) => _load(quiet: true));
+    _os = Push.opens.listen((_) => _openPending());
+  }
+
+  StreamSubscription<int>? _os;
+
+  /// A tapped notification about a job opens that job straight away.
+  Future<void> _openPending() async {
+    if (_d == null || Push.pendingJob == null) return;
+    final id = Push.takeJob()!;
+    Map? j;
+    for (final x in _d!['jobs'] as List) {
+      if (x['id'] == id) j = x as Map;
+    }
+    if (j == null) {
+      await _load(quiet: true);
+      for (final x in _d!['jobs'] as List) {
+        if (x['id'] == id) j = x as Map;
+      }
+    }
+    if (!mounted || j == null) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await _open(j);
   }
 
   @override
@@ -43,6 +65,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   void dispose() {
     _t?.cancel();
     _ps?.cancel();
+    _os?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -60,6 +83,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
         _d = d;
         _err = null;
       });
+      if (Push.pendingJob != null) Future.microtask(_openPending);
     } catch (e) {
       if (e is ApiError && e.status == 401) {
         widget.onLogout();

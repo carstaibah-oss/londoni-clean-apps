@@ -33,6 +33,24 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     load();
     _t = Timer.periodic(const Duration(seconds: 30), (_) => load(quiet: true));
     _ps = Push.events.listen((_) => load(quiet: true));
+    _os = Push.opens.listen((_) => _openPending());
+  }
+
+  StreamSubscription<int>? _os;
+  bool _opening = false;
+
+  /// A tapped notification about a job opens that job straight away.
+  Future<void> _openPending() async {
+    if (_opening || Push.pendingJob == null) return;
+    if (_d == null) return; // opened after the first load
+    final id = Push.takeJob()!;
+    _opening = true;
+    if (job(id) == null) await load(quiet: true);
+    _opening = false;
+    if (!mounted || job(id) == null) return;
+    setState(() => _tab = 0);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ManagerJob(id: id, board: this)));
   }
 
   @override
@@ -44,6 +62,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
   void dispose() {
     _t?.cancel();
     _ps?.cancel();
+    _os?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -65,6 +84,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
         _d = d;
         _err = null;
       });
+      if (Push.pendingJob != null) Future.microtask(_openPending);
     } catch (e) {
       if (e is ApiError && e.status == 401) {
         widget.onLogout();

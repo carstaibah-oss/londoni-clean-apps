@@ -43,7 +43,7 @@ class Push {
       HapticFeedback.heavyImpact();
       if (n != null) {
         // Same notification as when the app is closed: banner on top + the app's chime.
-        _show(n.title ?? '', n.body ?? '');
+        _show(n.title ?? '', n.body ?? '', '${r.data['job'] ?? ''}');
         msgKey.currentState?.showSnackBar(SnackBar(
           content: Text([n.title, n.body].whereType<String>().join('\n')),
           duration: const Duration(seconds: 6),
@@ -61,17 +61,37 @@ class Push {
   }
 
   static const _native = MethodChannel('lc/notify');
-  static Future<void> _show(String title, String body) async {
+  static Future<void> _show(String title, String body, String job) async {
+    _native.setMethodCallHandler((c) async {
+      if (c.method == 'open') _opened({'job': '${c.arguments ?? ''}'});
+    });
     try {
-      await _native.invokeMethod('show', {'title': title, 'body': body});
+      await _native.invokeMethod('show', {'title': title, 'body': body, 'job': job});
     } catch (_) {
       SystemSound.play(SystemSoundType.alert);
     }
   }
 
+  /// Job a tapped notification is about; the staff home screens open it.
+  static int? pendingJob;
+  static final _open = StreamController<int>.broadcast();
+  static Stream<int> get opens => _open.stream;
+
   static void _opened(Map<String, dynamic> d) {
     _ev.add(d);
+    final id = int.tryParse('${d['job'] ?? ''}');
+    if (id != null && id > 0) {
+      pendingJob = id;
+      _open.add(id);
+    }
     onOpen?.call(d);
+  }
+
+  /// Take the pending job once (null if none).
+  static int? takeJob() {
+    final j = pendingJob;
+    pendingJob = null;
+    return j;
   }
 
   /// Tell the server this phone's token. Staff apps: for the signed-in user.
