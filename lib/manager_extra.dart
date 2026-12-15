@@ -559,6 +559,7 @@ class _ClientsPageState extends State<ClientsPage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Expanded(child: Text('${o['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: kNavy))),
+                      if (o['susp'] == true) Text(L.t('⏸ موقوف', '⏸ Paused'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
                       Text(_kind('${o['kind']}'), style: const TextStyle(color: Colors.black54)),
                     ]),
                     if (o['pending'] == true)
@@ -600,6 +601,21 @@ class _ClientsPageState extends State<ClientsPage> {
                       FilledButton.icon(onPressed: () => widget.newJob(o, _l), icon: const Icon(Icons.add_task), label: Text(L.t('طلب جديد', 'New job'))),
                       OutlinedButton.icon(onPressed: () => _fav(o), icon: const Icon(Icons.star_outline), label: Text(L.t('المفضلة', 'Favourite'))),
                       OutlinedButton.icon(onPressed: () => _edit(o), icon: const Icon(Icons.edit), label: Text(L.t('تعديل', 'Edit'))),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final on = o['susp'] != true;
+                          final y = await showDialog<bool>(context: context, builder: (c) => AlertDialog(content: Text(on ? L.t('توقيف ${o['name']}؟ ما يگدر يدخل أو يطلب لحد ما ترجعه.', 'Pause ${o['name']}? They cannot log in or order until you turn it back on.') : L.t('ترجيع ${o['name']}؟', 'Turn ${o['name']} back on?')), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('لا', 'No'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('نعم', 'Yes')))]));
+                          if (y != true) return;
+                          try {
+                            await Api.i.post('offices', {'do': 'suspend', 'id': o['id'], 'on': on ? 1 : 0});
+                            await _load();
+                          } catch (e) {
+                            if (context.mounted) toast(context, '$e', err: true);
+                          }
+                        },
+                        icon: Icon(o['susp'] == true ? Icons.play_arrow : Icons.pause),
+                        label: Text(o['susp'] == true ? L.t('تشغيل', 'Turn on') : L.t('توقيف', 'Pause')),
+                      ),
                       OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text('📒 ${o['name']}')), body: AccountPage(oid: toInt(o['id']))))), icon: const Icon(Icons.account_balance_wallet_outlined), label: Text(L.t('الحساب', 'Account'))),
                       if ('${o['wa'] ?? ''}'.isNotEmpty)
                         OutlinedButton.icon(onPressed: () => wa('${o['wa']}', 'Order your cleaning here: ${o['link']}'), icon: const Icon(Icons.chat), label: Text(L.t('أرسل رابط الطلب', 'Send order link'))),
