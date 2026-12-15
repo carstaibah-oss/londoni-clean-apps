@@ -41,8 +41,9 @@ class Push {
     FirebaseMessaging.onMessage.listen((r) {
       final n = r.notification;
       HapticFeedback.heavyImpact();
-      SystemSound.play(SystemSoundType.alert);
       if (n != null) {
+        // Same notification as when the app is closed: banner on top + the app's chime.
+        _show(n.title ?? '', n.body ?? '');
         msgKey.currentState?.showSnackBar(SnackBar(
           content: Text([n.title, n.body].whereType<String>().join('\n')),
           duration: const Duration(seconds: 6),
@@ -57,6 +58,15 @@ class Push {
       _tok = t;
       register();
     });
+  }
+
+  static const _native = MethodChannel('lc/notify');
+  static Future<void> _show(String title, String body) async {
+    try {
+      await _native.invokeMethod('show', {'title': title, 'body': body});
+    } catch (_) {
+      SystemSound.play(SystemSoundType.alert);
+    }
   }
 
   static void _opened(Map<String, dynamic> d) {
