@@ -543,7 +543,19 @@ class _ManagerJobState extends State<ManagerJob> {
     final settings = widget.board._d!['settings'] as Map;
     final addr = '${job['addr'] ?? ''} ${job['pc'] ?? ''}'.trim();
     return Scaffold(
-      appBar: AppBar(title: Text('#${widget.id}'), actions: [Padding(padding: const EdgeInsets.all(12), child: StatusChip(st))]),
+      appBar: AppBar(title: Text('#${widget.id}'), actions: [
+        if (!['done', 'cancelled'].contains(st))
+          IconButton(
+            tooltip: L.t('تعديل', 'Edit'),
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewJobPage(job: job)));
+              if (ok == true) await widget.board.load(quiet: true);
+              if (mounted) setState(() {});
+            },
+          ),
+        Padding(padding: const EdgeInsets.all(12), child: StatusChip(st)),
+      ]),
       body: Stack(children: [
         RefreshIndicator(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
           Section(L.t('الطلب', 'Booking'), [
@@ -573,10 +585,10 @@ class _ManagerJobState extends State<ManagerJob> {
               ]),
             ]),
           // Dispatch
-          if (st == 'new' || st == 'sent')
-            Section(st == 'new' ? L.t('أرسله إلى منظّف', 'Send to a cleaner') : '${L.t('أُرسل إلى', 'Sent to')} ${job['clname']} · ${hm(job['sent_at'] as int? ?? 0)}', [
+          if (st == 'new' || st == 'sent' || st == 'accepted')
+            Section(st == 'new' ? L.t('أرسله إلى منظّف', 'Send to a cleaner') : st == 'accepted' ? L.t('مقبول من ${job['clname']}', 'Accepted by ${job['clname']}') : '${L.t('أُرسل إلى', 'Sent to')} ${job['clname']} · ${hm(toInt(job['sent_at']))}', [
               if ((job['noone'] as int? ?? 0) > 0) Text(L.t('لم يجد التوزيع التلقائي منظّفًا متاحًا', 'Auto dispatch found nobody free'), style: const TextStyle(color: Colors.deepOrange)),
-              FilledButton.icon(onPressed: _busy ? null : _dispatch, icon: const Icon(Icons.send), label: Text(st == 'new' ? L.t('اختر منظّفًا', 'Choose a cleaner') : L.t('أرسله لمنظّف آخر', 'Send to another cleaner'))),
+              FilledButton.icon(onPressed: _busy ? null : _dispatch, icon: const Icon(Icons.send), label: Text(st == 'new' ? L.t('اختر منظّفًا', 'Choose a cleaner') : st == 'accepted' ? L.t('أعطه لمنظّف آخر (مريضة / ما تگدر)', 'Give to another cleaner (sick / can\'t go)') : L.t('أرسله لمنظّف آخر', 'Send to another cleaner'))),
             ]),
           // Review
           if (st == 'check')

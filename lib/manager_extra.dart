@@ -201,8 +201,9 @@ class PlansPage extends StatelessWidget {
 
 /// Manager adds a job (phone call, hotel, planner item).
 class NewJobPage extends StatefulWidget {
-  const NewJobPage({super.key, this.plan, this.offices = const [], this.office});
+  const NewJobPage({super.key, this.plan, this.offices = const [], this.office, this.job});
   final Map? plan;
+  final Map? job; // set = edit this job
   final List offices;
   final Map? office;
   @override
@@ -218,6 +219,9 @@ class _NewJobPageState extends State<NewJobPage> {
   String _type = 'End of tenancy / checkout clean';
   int _office = 0;
   bool _busy = false;
+  String _repeat = '';
+  DateTime? _until;
+  bool get _edit => widget.job != null;
 
   @override
   void initState() {
@@ -225,6 +229,21 @@ class _NewJobPageState extends State<NewJobPage> {
     final t = '${widget.plan?['time'] ?? ''}'.split(':');
     if (t.length == 2) _time = TimeOfDay(hour: int.tryParse(t[0]) ?? 10, minute: int.tryParse(t[1]) ?? 0);
     if (widget.office != null) _pickOffice(widget.office!);
+    final j = widget.job;
+    if (j != null) {
+      _addr.text = '${j['addr'] ?? ''}';
+      _pc.text = '${j['pc'] ?? ''}';
+      _name.text = '${j['name'] ?? ''}';
+      _phone.text = '${j['phone'] ?? ''}';
+      _price.text = '${j['price'] ?? ''}';
+      _notes.text = '${j['notes'] ?? ''}';
+      _buy.text = '${j['buy'] ?? ''}';
+      _travel.text = '${j['travel'] ?? ''}';
+      _day = DateTime.tryParse('${j['date']}') ?? _day;
+      final tt = '${j['time'] ?? ''}'.split(':');
+      _time = tt.length == 2 && int.tryParse(tt[0]) != null ? TimeOfDay(hour: int.parse(tt[0]), minute: int.tryParse(tt[1]) ?? 0) : null;
+      if ('${j['type'] ?? ''}'.isNotEmpty) _type = '${j['type']}';
+    }
   }
 
   void _pickOffice(Map o) {
@@ -238,12 +257,15 @@ class _NewJobPageState extends State<NewJobPage> {
     setState(() => _busy = true);
     final ok = await run(context, () async {
       await Api.i.post('mjob', {
+        if (_edit) 'id': widget.job!['id'],
+        if (!_edit && _repeat.isNotEmpty && _until != null) 'repeat': _repeat,
+        if (!_edit && _repeat.isNotEmpty && _until != null) 'until': _d2(_until!),
         'addr': _addr.text.trim(),
         'pc': _pc.text.trim(),
         'name': _name.text.trim(),
         'phone': _phone.text.trim(),
         'date': _d2(_day),
-        'time': _time == null ? '' : _hm(_time!),
+        'time': _time == null ? 'Any time' : _hm(_time!),
         'type': _type,
         'notes': _notes.text.trim(),
         'price': _price.text.trim(),
@@ -252,7 +274,7 @@ class _NewJobPageState extends State<NewJobPage> {
         if (_office > 0) 'office': _office,
         if (widget.plan != null) 'plan': widget.plan!['id'],
       });
-    }, ok: L.t('أُضيف الطلب ✓', 'Job added ✓'));
+    }, ok: _edit ? L.t('حُفظ التعديل ✓', 'Changes saved ✓') : L.t('أُضيف الطلب ✓', 'Job added ✓'));
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context, true);
@@ -262,9 +284,9 @@ class _NewJobPageState extends State<NewJobPage> {
   Widget build(BuildContext context) {
     const types = ['End of tenancy / checkout clean', 'Changeover (short-let)', 'Regular clean', 'Deep clean', 'Hotel room(s)', 'Office clean'];
     return Scaffold(
-      appBar: AppBar(title: Text(L.t('طلب جديد', 'New job'))),
+      appBar: AppBar(title: Text(_edit ? L.t('تعديل الطلب #${widget.job!['id']}', 'Edit job #${widget.job!['id']}') : L.t('طلب جديد', 'New job'))),
       body: ListView(padding: const EdgeInsets.all(14), children: [
-        if (widget.offices.isNotEmpty) ...[
+        if (widget.offices.isNotEmpty && !_edit) ...[
           DropdownButtonFormField<int>(
             initialValue: _office,
             decoration: InputDecoration(labelText: L.t('العميل (فندق / مكتب)', 'Client (hotel / office)')),
@@ -311,7 +333,7 @@ class _NewJobPageState extends State<NewJobPage> {
         DropdownButtonFormField<String>(
           initialValue: _type,
           decoration: InputDecoration(labelText: L.t('نوع التنظيف', 'Type of clean')),
-          items: [for (final t in types) DropdownMenuItem(value: t, child: Text(t))],
+          items: [for (final t in {...types, _type}) DropdownMenuItem(value: t, child: Text(t))],
           onChanged: (v) => setState(() => _type = v ?? _type),
         ),
         const SizedBox(height: 10),
@@ -326,8 +348,35 @@ class _NewJobPageState extends State<NewJobPage> {
         TextField(controller: _travel, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('🚌 أجرة مواصلات للمنظفة £ (خارج المنطقة)', '🚌 Travel fee for the cleaner £ (outside the area)'))),
         const SizedBox(height: 10),
         TextField(controller: _buy, maxLines: 2, decoration: InputDecoration(labelText: L.t('🛒 تشتري المنظفة قبل التنظيف (اختياري)', '🛒 Cleaner buys first (optional)'), hintText: L.t('مثلًا: شراشف لسرير مزدوج', 'e.g. sheets for a double bed'))),
+        if (!_edit) ...[
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _repeat,
+            decoration: InputDecoration(labelText: L.t('🔁 تكرار', '🔁 Repeat')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(L.t('مرة وحدة', 'Just once'))),
+              DropdownMenuItem(value: 'daily', child: Text(L.t('كل يوم', 'Every day'))),
+              DropdownMenuItem(value: 'weekdays', child: Text(L.t('أيام الدوام (الإثنين–الجمعة)', 'Weekdays (Mon–Fri)'))),
+              DropdownMenuItem(value: 'weekly', child: Text(L.t('كل أسبوع بنفس اليوم', 'Every week, same day'))),
+            ],
+            onChanged: (v) => setState(() => _repeat = v ?? ''),
+          ),
+          if (_repeat.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.event_repeat),
+                label: Text(_until == null ? L.t('لغاية أي يوم؟ *', 'Until which day? *') : L.t('لغاية ${ukD(_d2(_until!))}', 'Until ${ukD(_d2(_until!))}')),
+                onPressed: () async {
+                  final p = await showDatePicker(context: context, initialDate: _day.add(const Duration(days: 28)), firstDate: _day.add(const Duration(days: 1)), lastDate: _day.add(const Duration(days: 366)));
+                  if (p != null) setState(() => _until = p);
+                },
+              ),
+            ),
+          if (_repeat.isNotEmpty) Text(L.t('كل يوم يصير طلب لوحده (60 طلب كحد أقصى).', 'Each day becomes its own job (max 60).'), style: const TextStyle(color: Colors.black54)),
+        ],
         const SizedBox(height: 16),
-        FilledButton.icon(onPressed: _busy ? null : _save, icon: const Icon(Icons.check), label: Text(L.t('أضف الطلب', 'Add the job'))),
+        FilledButton.icon(onPressed: _busy || (_repeat.isNotEmpty && _until == null && !_edit) ? null : _save, icon: const Icon(Icons.check), label: Text(_edit ? L.t('احفظ التعديل', 'Save changes') : L.t('أضف الطلب', 'Add the job'))),
       ]),
     );
   }
