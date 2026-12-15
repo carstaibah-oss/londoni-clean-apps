@@ -76,6 +76,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   Future<void> _load({bool quiet = false}) async {
     try {
       final d = (await Api.i.get('my') as Map).cast<String, dynamic>();
+      Rules.r = (d['rules'] as Map?) ?? {};
       final sent = {for (final j in (d['jobs'] as List?) ?? []) if (j['st'] == 'sent') toInt(j['id'])};
       if (_d != null && sent.difference(_seenSent).isNotEmpty) {
         SystemSound.play(SystemSoundType.alert);

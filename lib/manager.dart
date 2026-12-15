@@ -977,6 +977,7 @@ class _SettingsTabState extends State<SettingsTab> {
   late bool _cash = '${s['pay_cash']}' != '0';
   late bool _review = '${s['review']}' != '0';
   late bool _docs = '${s['docs']}' == '1';
+  late bool _rcpt = '${s['receipt_photo']}' == '1';
   late final Set<String> _docsReq = '${s['docs_req'] ?? ''}'.split(',').where((x) => x.isNotEmpty).toSet();
 
   Future<void> _save() async {
@@ -996,6 +997,7 @@ class _SettingsTabState extends State<SettingsTab> {
         'review_min': _reviewMin.text.trim(),
         'pp_me': _ppMe.text.trim(),
         'docs': _docs ? '1' : '',
+        'receipt_photo': _rcpt ? '1' : '',
         'docs_req': _docsReq.join(','),
       });
       await widget.reload(quiet: true);
@@ -1047,6 +1049,7 @@ class _SettingsTabState extends State<SettingsTab> {
       Section(L.t('المراجعة والدفع', 'Review and payment'), [
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _review, onChanged: (v) => setState(() => _review = v), title: Text(L.t('أراجع الصور قبل إنهاء العمل', 'I check the photos before a job is done'))),
         if (_review) f(_reviewMin, L.t('موافقة تلقائية بعد (دقائق)', 'Auto-approve after (minutes)'), num: true),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _rcpt, onChanged: (v) => setState(() => _rcpt = v), title: Text(L.t('صورة الإيصال إلزامية', 'Receipt photo is required'))),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _cash, onChanged: (v) => setState(() => _cash = v), title: Text(L.t('قبول الدفع نقدًا', 'Accept cash'))),
         f(_ppMe, L.t('اسم PayPal.me (اختياري)', 'PayPal.me name (optional)')),
         Text(L.t('مفاتيح Stripe وPayPal تُضبط من الموقع فقط.', 'Stripe and PayPal keys are set on the website only.'), style: const TextStyle(color: Colors.black54, fontSize: 12)),

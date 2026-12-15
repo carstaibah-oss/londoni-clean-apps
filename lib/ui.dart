@@ -29,6 +29,12 @@ const checksAr = ['المطبخ', 'الحمّامات', 'الأسرّة والش
 const checksEn = ['Kitchen', 'Bathrooms', 'Beds and sheets', 'Floors and hoovering', 'Bins emptied', 'Towels and supplies'];
 
 /// Status lights, same colours as the website.
+/// Rules the manager sets in the plugin (read from the server, so no app update is needed).
+class Rules {
+  static Map r = {};
+  static bool get receiptPhoto => r['receipt_photo'] == true;
+}
+
 /// JSON number that may come as a string.
 int toInt(dynamic x) => x is int ? x : int.tryParse('${x ?? ''}') ?? 0;
 
