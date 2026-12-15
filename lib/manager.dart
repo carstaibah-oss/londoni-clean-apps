@@ -631,6 +631,7 @@ class _ManagerJobState extends State<ManagerJob> {
           // Money
           Section(L.t('السعر والدفع', 'Price and payment'), [
             Text(paid ? '£${job['price']} ✓ ${L.t('مدفوع', 'paid')} (${job['paid']})' : ('${job['price']}'.isNotEmpty ? '£${job['price']} · ${L.t('غير مدفوع', 'not paid')}' : L.t('لم يحدَّد السعر', 'No price set'))),
+            if ('${job['rate_hr'] ?? ''}'.isNotEmpty) Text(L.t('⏱ £${job['rate_hr']} بالساعة${'${job['hours_done'] ?? ''}'.isNotEmpty ? ' · ${job['hours_done']} ساعة' : ' · يُحسب عند النهاية'}', '⏱ £${job['rate_hr']} per hour${'${job['hours_done'] ?? ''}'.isNotEmpty ? ' · ${job['hours_done']} h' : ' · worked out at the end'}'), style: const TextStyle(color: Colors.black54)),
             if (!paid) ...[
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -881,6 +882,7 @@ class CleanersTab extends StatelessWidget {
                       }
                     }
                     if (v == 'call') call('${c['phone']}');
+                    if (v == 'msg' && context.mounted) await messageCleaner(context, to: '${c['id']}', name: '${c['name']}', reload: reload);
                     if (v == 'pay' && context.mounted) await _pay(context, c);
                     if (v == 'drops' && context.mounted) {
                       await showDialog(
@@ -929,6 +931,7 @@ class CleanersTab extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: 'msg', child: Text(L.t('💬 أرسل رسالة', '💬 Send a message'))),
                     PopupMenuItem(value: 'pay', child: Text(L.t('💷 الأجر (راتب / ساعة / قطعة)', '💷 Pay (salary / hour / per job)'))),
                     if (((c['drops'] as List?) ?? []).isNotEmpty) PopupMenuItem(value: 'drops', child: Text(L.t('⚠ الإرجاع المتأخر', '⚠ Late give-backs'))),
                     if ('${d['settings']['docs']}' == '1') PopupMenuItem(value: 'docs', child: Text(L.t('📄 الأوراق (هوية، حق العمل...)', '📄 Papers (ID, right to work...)'))),

@@ -178,7 +178,9 @@ class _OfficeTabState extends State<OfficeTab> {
         'cantreach': L.t('🚫 لا أستطيع الوصول', '🚫 I can\'t get in / reach the place'),
         'late': L.t('⏰ سأتأخر', '⏰ I\'m running late'),
         'other': L.t('✉️ رسالة للمدير', '✉️ Message the manager'),
-      }[k]!;
+        'office': L.t('💬 رسالة من المكتب', '💬 Message from the office'),
+      }[k] ??
+      k;
 
   Widget _big(String kind, Color c) => Padding(
         padding: const EdgeInsets.only(bottom: 10),

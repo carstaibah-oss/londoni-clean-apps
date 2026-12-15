@@ -12,8 +12,28 @@ String msgLabel(String k) => {
       'cantreach': L.t('🚫 لا تستطيع الوصول', "🚫 Can't reach the place"),
       'late': L.t('⏰ ستتأخر', '⏰ Running late'),
       'other': L.t('✉️ رسالة', '✉️ Message'),
+      'office': L.t('📤 رسالتك إلى', '📤 You wrote to'),
     }[k] ??
     k;
+
+/// Manager writes to one cleaner (to = id) or all cleaners (to = 'all'). Push + shows in her Office page.
+Future<void> messageCleaner(BuildContext context, {required String to, required String name, Future<void> Function({bool quiet})? reload}) async {
+  final t = TextEditingController();
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(L.t('💬 رسالة إلى $name', '💬 Message to $name')),
+      content: TextField(controller: t, maxLines: 4, autofocus: true, decoration: InputDecoration(hintText: L.t('اكتب رسالتك', 'Write your message'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('إلغاء', 'Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('أرسل', 'Send'))),
+      ],
+    ),
+  );
+  if (go != true || t.text.trim().isEmpty || !context.mounted) return;
+  await run(context, () => Api.i.post('cmsg_send', {'to': to, 'text': t.text.trim()}), ok: L.t('أُرسلت ✓', 'Sent ✓'));
+  await reload?.call(quiet: true);
+}
 
 /// Messages from cleaners, newest first. Reply; approve or refuse a holiday.
 class MessagesPage extends StatelessWidget {
@@ -42,12 +62,31 @@ class MessagesPage extends StatelessWidget {
     }, ok: L.t('أُرسل ✓', 'Sent ✓'));
   }
 
+  Future<void> _pickAndSend(BuildContext context) async {
+    final cls = (d['cleaners'] as List?) ?? [];
+    final c = await showModalBottomSheet<Map>(
+      context: context,
+      builder: (ctx) => ListView(shrinkWrap: true, children: [
+        Padding(padding: const EdgeInsets.all(14), child: Text(L.t('لمن؟', 'To whom?'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+        for (final x in cls) ListTile(leading: const Icon(Icons.person_outline), title: Text('${x['name']}'), onTap: () => Navigator.pop(ctx, x as Map)),
+      ]),
+    );
+    if (c == null || !context.mounted) return;
+    await messageCleaner(context, to: '${c['id']}', name: '${c['name']}', reload: reload);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = (d['msgs'] as List?) ?? [];
     return RefreshIndicator(
       onRefresh: () => reload(quiet: true),
       child: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 30), children: [
+        Row(children: [
+          Expanded(child: FilledButton.icon(onPressed: () => _pickAndSend(context), icon: const Icon(Icons.edit_outlined), label: Text(L.t('رسالة لمنظفة', 'Message a cleaner')))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton.icon(onPressed: () => messageCleaner(context, to: 'all', name: L.t('كل المنظفين', 'all cleaners'), reload: reload), icon: const Icon(Icons.campaign_outlined), label: Text(L.t('للكل', 'To everyone')))),
+        ]),
+        const SizedBox(height: 10),
         if (l.isEmpty) Empty(L.t('لا توجد رسائل من المنظفين', 'No messages from cleaners')),
         for (final x in l)
           Builder(builder: (context) {
@@ -55,15 +94,16 @@ class MessagesPage extends StatelessWidget {
             final when = DateTime.fromMillisecondsSinceEpoch(((m['t'] as num?) ?? 0).toInt() * 1000);
             final unread = '${m['read']}' != '1';
             final hol = m['kind'] == 'holiday';
+            final mine = m['kind'] == 'office';
             final ok = m['ok'];
             return Card(
-              color: unread ? const Color(0xFFFFFBEB) : null,
+              color: mine ? const Color(0xFFEFF4FB) : (unread ? const Color(0xFFFFFBEB) : null),
               margin: const EdgeInsets.only(bottom: 8),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
-                    Expanded(child: Text('${msgLabel('${m['kind']}')} · ${m['name']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    Expanded(child: Text(mine ? '${msgLabel('office')} ${m['all'] == 1 ? L.t('الكل', 'everyone') : m['name']}' : '${msgLabel('${m['kind']}')} · ${m['name']}', style: const TextStyle(fontWeight: FontWeight.w700))),
                     Text('${when.day}/${when.month} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12, color: Colors.black45)),
                   ]),
                   if (hol) Text('${ukD(m['from'])}${m['to'] != m['from'] ? ' → ${ukD(m['to'])}' : ''}', style: const TextStyle(fontSize: 15)),
@@ -81,7 +121,7 @@ class MessagesPage extends StatelessWidget {
                       FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2E9E5B)), onPressed: () => _reply(context, m, ok: true), child: Text(L.t('موافقة', 'Approve'))),
                       OutlinedButton(onPressed: () => _reply(context, m, ok: false), child: Text(L.t('رفض', 'Refuse'))),
                     ],
-                    OutlinedButton.icon(onPressed: () => _reply(context, m), icon: const Icon(Icons.reply), label: Text(L.t('رد', 'Reply'))),
+                    if (!mine) OutlinedButton.icon(onPressed: () => _reply(context, m), icon: const Icon(Icons.reply), label: Text(L.t('رد', 'Reply'))),
                   ]),
                 ]),
               ),
@@ -416,6 +456,7 @@ class _ClientsPageState extends State<ClientsPage> {
 
   Future<void> _edit([Map? o]) async {
     final name = TextEditingController(text: '${o?['name'] ?? ''}'), phone = TextEditingController(text: '${o?['phone'] ?? ''}');
+    var unit = '${o?['unit'] ?? 'job'}';
     final contact = TextEditingController(text: '${o?['contact'] ?? ''}'), price = TextEditingController(text: '${o?['price'] ?? ''}'), note = TextEditingController(text: '${o?['note'] ?? ''}');
     var kind = '${o?['kind'] ?? ''}'.isEmpty ? 'hotel' : '${o!['kind']}';
     final ok = await showDialog<bool>(
@@ -439,7 +480,12 @@ class _ClientsPageState extends State<ClientsPage> {
               const SizedBox(height: 8),
               TextField(controller: contact, decoration: InputDecoration(labelText: L.t('الشخص المسؤول', 'Contact person'))),
               const SizedBox(height: 8),
-              TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('السعر المتفق عليه لكل تنظيف £', 'Agreed price per clean £'))),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(label: Text(L.t('لكل تنظيف', 'Per clean')), selected: unit != 'hour', onSelected: (_) => set(() => unit = 'job')),
+                ChoiceChip(label: Text(L.t('بالساعة', 'Per hour')), selected: unit == 'hour', onSelected: (_) => set(() => unit = 'hour')),
+              ]),
+              TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: unit == 'hour' ? L.t('السعر المتفق للساعة £', 'Agreed price per hour £') : L.t('السعر المتفق لكل تنظيف £', 'Agreed price per clean £'))),
+              if (unit == 'hour') Text(L.t('السعر يُحسب من وقت البدء للنهاية (كل نص ساعة، أقل شي ساعة).', 'Worked out from start to finish (half hours, at least 1 hour).'), style: const TextStyle(fontSize: 12, color: Colors.black54)),
               const SizedBox(height: 8),
               TextField(controller: note, decoration: InputDecoration(labelText: L.t('ملاحظة (العقد، الدفع...)', 'Note (contract, payment...)'))),
             ]),
@@ -462,7 +508,7 @@ class _ClientsPageState extends State<ClientsPage> {
       });
       if (!r || id == null) return;
     }
-    await _load({'do': 'edit', 'id': id, 'kind': kind, 'name': name.text.trim(), 'contact': contact.text.trim(), 'price': price.text.trim(), 'note': note.text.trim()});
+    await _load({'do': 'edit', 'id': id, 'kind': kind, 'name': name.text.trim(), 'contact': contact.text.trim(), 'price': price.text.trim(), 'unit': unit, 'note': note.text.trim()});
     if (mounted) toast(context, L.t('حُفظ ✓', 'Saved ✓'));
   }
 
@@ -516,7 +562,7 @@ class _ClientsPageState extends State<ClientsPage> {
                     Row(children: [
                       _stat(L.t('هذا الشهر', 'This month'), L.t('${o['month_jobs']} طلب', '${o['month_jobs']} jobs')),
                       _stat(L.t('المجموع', 'Total'), '£${o['month_total']}'),
-                      _stat(L.t('السعر المتفق', 'Agreed price'), '${o['price'] ?? ''}'.isEmpty ? '—' : '£${o['price']}'),
+                      _stat(L.t('السعر المتفق', 'Agreed price'), '${o['price'] ?? ''}'.isEmpty ? '—' : '£${o['price']}${o['unit'] == 'hour' ? L.t('/ساعة', '/hour') : ''}'),
                     ]),
                     const SizedBox(height: 6),
                     Text('⭐ ${fav.isEmpty ? L.t('بلا منظفة مفضلة', 'No favourite cleaner') : fav}  ·  ${L.t('${o['flats']} شقة محفوظة', '${o['flats']} saved flat(s)')}'),
