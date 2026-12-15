@@ -6,8 +6,10 @@ import 'ui.dart';
 
 /// Phone + password login, or a one-time WhatsApp login link (linkCode).
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.linkCode, required this.manager, required this.onDone, required this.onLang});
+  const LoginPage({super.key, this.linkCode, this.openJoin = false, required this.manager, required this.onDone, required this.onLang});
   final String? linkCode;
+  /// Opened from the QR poster of an agency office: go straight to the sign-up screen.
+  final bool openJoin;
   final bool manager;
   final VoidCallback onDone;
   final VoidCallback onLang;
@@ -26,6 +28,7 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     if (widget.linkCode != null) WidgetsBinding.instance.addPostFrameCallback((_) => _useLink());
+    if (widget.openJoin && widget.linkCode == null) WidgetsBinding.instance.addPostFrameCallback((_) => _join());
   }
 
   Future<void> _useLink([String? code]) async {
@@ -125,7 +128,7 @@ class _LoginPageState extends State<LoginPage> {
       _err = null;
     });
     try {
-      await Api.i.post('join', {'name': name.text.trim(), 'phone': _phone.text.trim(), 'pin': _pin.text});
+      await Api.i.post('join', {'name': name.text.trim(), 'phone': _phone.text.trim(), 'pin': _pin.text, 'office': Api.i.prefs.getString('join_office') ?? ''});
       await Api.i.prefs.setString('join_phone', _phone.text.trim());
       await Api.i.prefs.setString('join_pin', _pin.text);
     } catch (e) {
@@ -324,7 +327,7 @@ class _JoinPageState extends State<JoinPage> {
       _err = null;
     });
     try {
-      await Api.i.post('join', {'name': name, 'phone': phone, 'pin': pin});
+      await Api.i.post('join', {'name': name, 'phone': phone, 'pin': pin, 'office': Api.i.prefs.getString('join_office') ?? ''});
       await Api.i.prefs.setString('join_phone', phone);
       await Api.i.prefs.setString('join_pin', pin);
       if (mounted) Navigator.pop(context, true);

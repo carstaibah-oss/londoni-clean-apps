@@ -39,6 +39,7 @@ class _CleanAppState extends State<CleanApp> {
   final _nav = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _sub;
   String? _pendingLink;
+  bool _joinNow = false;
 
   @override
   void initState() {
@@ -77,6 +78,20 @@ class _CleanAppState extends State<CleanApp> {
   /// A link from another company's website connects the app to that company first.
   Future<void> _handle(Uri u) async {
     // lcapp://in/<code>?h=example.com  (the "Open in the app" button of any company's login-link page)
+    if (u.scheme == 'lcapp' && u.host == 'join') {
+      // lcapp://join?h=example.com&o=<office>  (QR poster in an agency office): open the sign-up screen
+      final h = u.queryParameters['h'] ?? '';
+      if (flavor != 'cleaner' || h.isEmpty) return;
+      try {
+        await Api.i.connect(h);
+      } catch (_) {
+        return;
+      }
+      if (Api.i.loggedIn) return;
+      await Api.i.prefs.setString('join_office', u.queryParameters['o'] ?? '');
+      setState(() => _joinNow = true);
+      return;
+    }
     if (u.scheme == 'lcapp') {
       final h = u.queryParameters['h'] ?? '', code = u.pathSegments.isNotEmpty ? u.pathSegments.first : '';
       if (flavor == 'book' || h.isEmpty || code.isEmpty) return;
@@ -123,8 +138,9 @@ class _CleanAppState extends State<CleanApp> {
     } else if (_pendingLink != null || !Api.i.loggedIn) {
       final code = _pendingLink;
       home = LoginPage(
-        key: ValueKey(code),
+        key: ValueKey('$code$_joinNow'),
         linkCode: code,
+        openJoin: _joinNow,
         manager: flavor == 'manager',
         onDone: () {
           setState(() => _pendingLink = null);
