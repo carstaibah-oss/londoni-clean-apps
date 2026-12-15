@@ -4,13 +4,17 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'company.dart';
 import 'push.dart';
 import 'ui.dart';
 
 /// Customer's bookings are remembered on the phone by their status token (no account needed).
 class Bookings {
+  /// Bookings are kept per company website (the default company keeps the old key).
+  static String get _k => Api.i.isDefaultHost ? 'bookings' : 'bookings@${Api.i.host}';
+
   static List<Map<String, dynamic>> all() {
-    final s = Api.i.prefs.getString('bookings');
+    final s = Api.i.prefs.getString(_k);
     if (s == null) return [];
     return List<Map<String, dynamic>>.from((jsonDecode(s) as List).map((x) => (x as Map).cast<String, dynamic>()));
   }
@@ -18,13 +22,13 @@ class Bookings {
   static Future<void> add(String token, [Map<String, dynamic>? info]) async {
     final l = all()..removeWhere((x) => x['t'] == token);
     l.insert(0, {'t': token, ...?info});
-    await Api.i.prefs.setString('bookings', jsonEncode(l.take(30).toList()));
+    await Api.i.prefs.setString(_k, jsonEncode(l.take(30).toList()));
     Push.register(bookings: [token]);
   }
 
   static Future<void> remove(String token) async {
     final l = all()..removeWhere((x) => x['t'] == token);
-    await Api.i.prefs.setString('bookings', jsonEncode(l));
+    await Api.i.prefs.setString(_k, jsonEncode(l));
   }
 
   /// Name, phone, address of the last booking, to fill the next one.
@@ -57,6 +61,7 @@ class _BookHomeState extends State<BookHome> {
   Future<void> _loadCfg() async {
     try {
       final c = (await Api.i.get('cfg') as Map).cast<String, dynamic>();
+      if (c['company'] != null) await Api.i.prefs.setString('company', '${c['company']}');
       if (mounted) setState(() => _cfg = c);
     } catch (_) {}
   }
@@ -69,6 +74,19 @@ class _BookHomeState extends State<BookHome> {
         title: Text('${_cfg?['company'] ?? L.t('اطلب تنظيفًا', 'Book a clean')}'),
         actions: [
           if (wa.isNotEmpty) IconButton(icon: const Icon(Icons.chat), tooltip: 'WhatsApp', onPressed: () => openUrl('https://wa.me/$wa')),
+          IconButton(
+            icon: const Icon(Icons.business),
+            tooltip: L.t('شركة التنظيف', 'Cleaning company'),
+            onPressed: () async {
+              final r = await showCompanySheet(context, allowLink: false);
+              if (r == null || !mounted) return;
+              setState(() {
+                _cfg = null;
+                _tab = Bookings.all().isNotEmpty ? 1 : 0;
+              });
+              _loadCfg();
+            },
+          ),
           LangButton(onChanged: () {
             setState(() {});
             widget.onLang();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'company.dart';
 import 'ui.dart';
 
 /// Phone + password login, or a one-time WhatsApp login link (linkCode).
@@ -27,20 +28,27 @@ class _LoginPageState extends State<LoginPage> {
     if (widget.linkCode != null) WidgetsBinding.instance.addPostFrameCallback((_) => _useLink());
   }
 
-  Future<void> _useLink() async {
+  Future<void> _useLink([String? code]) async {
     setState(() {
       _busy = true;
       _err = null;
     });
     try {
       if (Api.i.loggedIn) await Api.i.logout();
-      await Api.i.loginLink(widget.linkCode!);
+      await Api.i.loginLink(code ?? widget.linkCode!);
       widget.onDone();
     } catch (e) {
       setState(() => _err = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _company() async {
+    final r = await showCompanySheet(context);
+    if (r == null || !mounted) return;
+    setState(() {});
+    if (r.code != null) _useLink(r.code);
   }
 
   Future<void> _login() async {
@@ -85,7 +93,9 @@ class _LoginPageState extends State<LoginPage> {
               const SizedBox(height: 12),
               Text(widget.manager ? L.t('تطبيق المدير', 'Manager app') : L.t('تطبيق المنظّف', 'Cleaner app'),
                   textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
+              Center(child: CompanyChip(dark: true, onTap: _company)),
+              const SizedBox(height: 16),
               if (widget.linkCode != null && _busy)
                 const Center(child: CircularProgressIndicator(color: kGold))
               else
@@ -119,8 +129,8 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               const SizedBox(height: 16),
               Text(
-                L.t('أول مرة؟ افتح رابط الدخول الذي أرسله لك المدير على واتساب، ثم اختر كلمة سرك من «حسابي».',
-                    'First time? Open the login link your manager sent you on WhatsApp, then choose your password in "My account".'),
+                L.t('أول مرة؟ افتح رابط الدخول الذي أرسله لك المدير على واتساب (أو الصقه من «تغيير» فوق)، ثم اختر كلمة سرك من «حسابي».',
+                    'First time? Open the login link your manager sent you on WhatsApp (or paste it under "Change" above), then choose your password in "My account".'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),
@@ -152,6 +162,7 @@ class _AccountSheetState extends State<AccountSheet> {
       padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('${me['name'] ?? ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text('🏢 ${Api.i.company.isNotEmpty ? Api.i.company : Api.i.host}', style: const TextStyle(color: Colors.black54)),
         Text(me['pin'] == true ? L.t('لديك كلمة سر ✓', 'You have a password ✓') : L.t('اختر كلمة سر لتدخل بها لاحقًا', 'Choose a password to log in next time')),
         const SizedBox(height: 12),
         TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم الهاتف', 'Phone number'))),
