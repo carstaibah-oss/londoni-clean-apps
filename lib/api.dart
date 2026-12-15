@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -174,6 +175,7 @@ class Api {
     me = (j['me'] as Map).cast<String, dynamic>();
     await prefs.setString('token', token!);
     await prefs.setString('me', jsonEncode(me));
+    unawaited(Push.register()); // notifications start right after the first login, not only after a restart
   }
 
   Future<void> login(String phone, String pin, {String app = ''}) async =>
