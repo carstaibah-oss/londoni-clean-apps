@@ -304,7 +304,7 @@ class JobInfo extends StatelessWidget {
       line(Icons.home_work, [j['size'], j['type']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
       if (showCustomer) line(Icons.person, [j['name'], j['phone']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
       line(Icons.notes, '${j['notes'] ?? ''}'),
-      if ('${j['price'] ?? ''}'.isNotEmpty) line(Icons.payments, '£${j['price']}${'${j['paid'] ?? ''}'.isNotEmpty ? '  ✓ ${L.t('مدفوع', 'paid')} (${j['paid']})' : ''}')
+      if ('${j['price'] ?? ''}'.isNotEmpty) line(Icons.payments, '£${j['price']}${((j['fee'] as num?) ?? 0) > 0 ? ' + £${j['fee']} ${L.t('رسوم', 'fee')}' : ''}${'${j['paid'] ?? ''}'.isNotEmpty ? '  ✓ ${L.t('مدفوع', 'paid')} (${j['paid']})' : ''}')
       else if ('${j['est'] ?? ''}'.isNotEmpty) line(Icons.payments, '${L.t('تقديري', 'approx')} £${j['est']}'),
     ]);
   }

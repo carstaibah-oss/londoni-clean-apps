@@ -1178,13 +1178,16 @@ class _CleanerPayState extends State<_CleanerPay> {
 
   Future<void> _record(List<int> jobs, double total, double rec) async {
     final amt = TextEditingController(text: (total + rec).toStringAsFixed(2)), note = TextEditingController();
+    final emp = (c['emp'] as Map?) ?? {};
+    final tc = TextEditingController(text: '${emp['tax_code'] ?? ''}'), nino = TextEditingController(text: '${emp['ni_no'] ?? ''}');
+    final tax = TextEditingController(), ni = TextEditingController(), pen = TextEditingController();
     var withRec = rec > 0;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dc) => StatefulBuilder(
         builder: (dc, set) => AlertDialog(
           title: Text(L.t('💷 دفعة لـ ${c['name']}', '💷 Payment to ${c['name']}')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(L.t('تغلق ${jobs.length} عمل', 'Settles ${jobs.length} job(s)')),
             if (rec > 0) CheckboxListTile(contentPadding: EdgeInsets.zero, value: withRec, onChanged: (v) => set(() {
                   withRec = v ?? false;
@@ -1193,7 +1196,27 @@ class _CleanerPayState extends State<_CleanerPay> {
             TextField(controller: amt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(prefixText: '£ ')),
             const SizedBox(height: 8),
             TextField(controller: note, decoration: InputDecoration(labelText: L.t('ملاحظة (نقدًا، تحويل...)', 'Note (cash, bank transfer...)'))),
-          ]),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(L.t('🧾 تفاصيل قسيمة الراتب (اختياري)', '🧾 Payslip details (optional)'), style: const TextStyle(fontSize: 14)),
+              children: [
+                Row(children: [
+                  Expanded(child: TextField(controller: tc, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: L.t('رمز الضريبة', 'Tax code')))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: nino, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: L.t('رقم NI', 'NI number')))),
+                ]),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: TextField(controller: tax, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('ضريبة £', 'Tax £')))),
+                  const SizedBox(width: 6),
+                  Expanded(child: TextField(controller: ni, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'NI £'))),
+                  const SizedBox(width: 6),
+                  Expanded(child: TextField(controller: pen, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: L.t('تقاعد £', 'Pension £')))),
+                ]),
+                Padding(padding: const EdgeInsets.only(top: 6), child: Text(L.t('المبلغ فوق = الصافي اللي دفعته.', 'The amount above = net pay you paid.'), style: const TextStyle(fontSize: 12, color: Colors.black54))),
+              ],
+            ),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(L.t('إلغاء', 'Cancel'))),
             FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(L.t('سجّل', 'Record'))),
@@ -1202,7 +1225,7 @@ class _CleanerPayState extends State<_CleanerPay> {
       ),
     );
     if (ok != true || !mounted) return;
-    final done = await run(context, () => Api.i.post('paid', {'id': c['id'], 'amount': amt.text.trim(), 'jobs': jobs, 'receipts': withRec ? '1' : '0', 'note': note.text.trim()}), ok: L.t('سُجّلت الدفعة. ترى المنظفة نفس السجل ✓', 'Payment recorded. The cleaner sees the same register ✓'));
+    final done = await run(context, () => Api.i.post('paid', {'id': c['id'], 'amount': amt.text.trim(), 'jobs': jobs, 'receipts': withRec ? '1' : '0', 'note': note.text.trim(), 'tc': tc.text.trim(), 'nino': nino.text.trim(), 'tax': tax.text.trim(), 'ni': ni.text.trim(), 'pen': pen.text.trim()}), ok: L.t('سُجّلت الدفعة. ترى المنظفة نفس السجل ✓', 'Payment recorded. The cleaner sees the same register ✓'));
     if (done) await _refresh();
   }
 

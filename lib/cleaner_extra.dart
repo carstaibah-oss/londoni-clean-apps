@@ -369,9 +369,10 @@ class Ledger extends StatelessWidget {
   double _amt(Map j) {
     final rate = double.tryParse('${pay['rate'] ?? ''}') ?? 0;
     final travel = double.tryParse('${j['travel'] ?? ''}') ?? 0;
-    if (pay['type'] == 'hour') return rate * jobMins(j) / 60 + travel;
+    final fee = double.tryParse('${j['cfee'] ?? ''}') ?? 0; // the company's fee per job, taken from per-job / per-hour pay
+    if (pay['type'] == 'hour') return max0(rate * jobMins(j) / 60 - fee) + travel;
     if (pay['type'] == 'salary') return travel;
-    return rate + travel;
+    return max0(rate - fee) + travel;
   }
 
   @override
@@ -427,6 +428,8 @@ class Ledger extends StatelessWidget {
             title: Text('£${p['amt']}  ·  ${_day((p['t'] as num).toInt())}'),
             subtitle: Text(L.t('${(p['jobs'] as List).length} عمل', '${(p['jobs'] as List).length} job(s)') + (((p['receipts'] as num?) ?? 0) > 0 ? L.t(' + إيصالات £${p['receipts']}', ' + receipts £${p['receipts']}') : '') + ('${p['note'] ?? ''}'.isNotEmpty ? ' · ${p['note']}' : '')),
             children: [
+              if ('${p['slip'] ?? ''}'.isNotEmpty)
+                Padding(padding: const EdgeInsets.all(8), child: OutlinedButton.icon(onPressed: () => openUrl('${p['slip']}'), icon: const Icon(Icons.receipt_long), label: Text(L.t('🧾 قسيمة الراتب (Payslip)', '🧾 Payslip')))),
               for (final id in (p['jobs'] as List))
                 ListTile(dense: true, title: Text('#$id  ${byId[(id as num).toInt()] == null ? '' : '${ukD(byId[id]!['date'])} · ${byId[id]!['addr'] ?? ''}'}')),
             ],
@@ -440,3 +443,5 @@ class Ledger extends StatelessWidget {
     return ukD('${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
   }
 }
+
+double max0(double x) => x < 0 ? 0 : x;
