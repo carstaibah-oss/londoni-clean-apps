@@ -488,7 +488,7 @@ class CleanersTab extends StatelessWidget {
   }
 
   Future<void> _add(BuildContext ctx) async {
-    final name = TextEditingController(), phone = TextEditingController(), email = TextEditingController();
+    final name = TextEditingController(), phone = TextEditingController(), email = TextEditingController(), pin = TextEditingController();
     final ok = await showDialog<bool>(
       context: ctx,
       builder: (c) => AlertDialog(
@@ -497,6 +497,8 @@ class CleanersTab extends StatelessWidget {
           TextField(controller: name, decoration: InputDecoration(labelText: L.t('الاسم', 'Name'))),
           const SizedBox(height: 8),
           TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم الهاتف', 'Phone number'))),
+          const SizedBox(height: 8),
+          TextField(controller: pin, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('رقم سري لها (4 إلى 6 أرقام)', 'PIN for them (4 to 6 digits)'), helperText: L.t('تدخل بالرقم وهذه الكلمة، بدون رابط', 'They log in with phone + this, no link needed'))),
           const SizedBox(height: 8),
           TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('البريد (اختياري)', 'Email (optional)'))),
         ]),
@@ -508,9 +510,11 @@ class CleanersTab extends StatelessWidget {
     );
     if (ok != true) return;
     try {
-      final r = await Api.i.post('cleaners', {'do': 'add', 'name': name.text.trim(), 'phone': phone.text.trim(), 'email': email.text.trim()});
+      final r = await Api.i.post('cleaners', {'do': 'add', 'name': name.text.trim(), 'phone': phone.text.trim(), 'email': email.text.trim(), if (pin.text.trim().isNotEmpty) 'pin': pin.text.trim()});
       await reload(quiet: true);
-      if (r['link'] != null && ctx.mounted) {
+      if (pin.text.trim().isNotEmpty && ctx.mounted) {
+        toast(ctx, L.t('أُضيفت ✓ تدخل الآن برقمها وكلمة السر', 'Added ✓ They can log in now with phone + password'));
+      } else if (r['link'] != null && ctx.mounted) {
         wa('${r['wa']}', L.t('مرحبًا ${name.text.trim()}، هذا رابط دخولك إلى تطبيق المنظّف (يعمل مرة واحدة خلال 7 أيام): ${r['link']}', 'Hi ${name.text.trim()}, here is your login link for the Cleaner app (works once, within 7 days): ${r['link']}'));
       } else if (ctx.mounted) {
         toast(ctx, L.t('أُضيف ✓', 'Added ✓'));
@@ -523,11 +527,43 @@ class CleanersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cls = List<Map>.from(d['cleaners'] as List);
+    final pend = List<Map>.from((d['pending'] as List?) ?? []);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(backgroundColor: kGold, onPressed: () => _add(context), icon: const Icon(Icons.person_add), label: Text(L.t('أضف منظّفًا', 'Add cleaner'))),
       body: RefreshIndicator(
         onRefresh: () => reload(),
         child: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+          if (pend.isNotEmpty)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 10, 12, 5),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: kGold, width: 2)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('🆕 ${L.t('طلبات انضمام جديدة', 'New sign-ups')}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                for (final c in pend)
+                  ListTile(
+                    title: Text('${c['name']}'),
+                    subtitle: Text('${c['phone'] ?? ''}', textDirection: TextDirection.ltr),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: L.t('رفض', 'Decline'),
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () async {
+                          await run(context, () => Api.i.post('cleaners', {'do': 'decline', 'id': c['id']}));
+                          await reload(quiet: true);
+                        },
+                      ),
+                      FilledButton(
+                        onPressed: () async {
+                          final ok = await run(context, () => Api.i.post('cleaners', {'do': 'approve', 'id': c['id']}),
+                              ok: L.t('تم القبول. يدخل الآن برقمه وكلمة سرّه.', 'Approved. They can log in now with their phone and password.'));
+                          if (ok) await reload(quiet: true);
+                        },
+                        child: Text(L.t('قبول', 'Approve')),
+                      ),
+                    ]),
+                  ),
+              ]),
+            ),
           if (cls.isEmpty) Empty(L.t('لا يوجد منظفون بعد', 'No cleaners yet')),
           for (final c in cls)
             Card(
@@ -543,6 +579,24 @@ class CleanersTab extends StatelessWidget {
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) async {
                     if (v == 'link') await _link(context, c);
+                    if (v == 'pin' && context.mounted) {
+                      final t = TextEditingController();
+                      final p = await showDialog<String>(
+                        context: context,
+                        builder: (x) => AlertDialog(
+                          title: Text(L.t('كلمة سر جديدة لـ ${c['name']}', 'New password for ${c['name']}')),
+                          content: TextField(controller: t, autofocus: true, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: L.t('4 إلى 6 أرقام', '4 to 6 digits'))),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(x), child: Text(L.t('إلغاء', 'Cancel'))),
+                            FilledButton(onPressed: () => Navigator.pop(x, t.text.trim()), child: Text(L.t('حفظ', 'Save'))),
+                          ],
+                        ),
+                      );
+                      if (p != null && p.isNotEmpty && context.mounted) {
+                        await run(context, () => Api.i.post('cleaners', {'do': 'pin', 'id': c['id'], 'pin': p}), ok: L.t('حُفظت. أخبرها بكلمة السر الجديدة.', 'Saved. Tell them the new password.'));
+                        await reload(quiet: true);
+                      }
+                    }
                     if (v == 'call') call('${c['phone']}');
                     if (v == 'remove' && context.mounted) {
                       final yes = await showDialog<bool>(
@@ -559,6 +613,7 @@ class CleanersTab extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: 'pin', child: Text(L.t('🔑 ضع كلمة سر', '🔑 Set a password'))),
                     PopupMenuItem(value: 'link', child: Text(L.t('📲 أرسل رابط الدخول بواتساب', '📲 Send login link on WhatsApp'))),
                     if ('${c['phone'] ?? ''}'.isNotEmpty) PopupMenuItem(value: 'call', child: Text(L.t('📞 اتصال', '📞 Call'))),
                     PopupMenuItem(value: 'remove', child: Text(L.t('🗑 إزالة', '🗑 Remove'))),

@@ -2,7 +2,8 @@
 //   manager -> Manager app (board, dispatch, review, cleaners, settings)
 //   cleaner -> Cleaner app (my jobs, photos, checklist, finish)
 //   book    -> Customer app (book a clean, follow it, pay, rate)
-// Data comes from the Londoni Clean REST API on clean.londoni.co.uk.
+// Data comes from the Londoni Clean REST API of the company the app is connected to
+// (clean.londoni.co.uk unless the user typed another company's website).
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
@@ -38,6 +39,7 @@ class _CleanAppState extends State<CleanApp> {
   final _nav = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _sub;
   String? _pendingLink;
+  bool _joinNow = false;
 
   @override
   void initState() {
@@ -71,11 +73,48 @@ class _CleanAppState extends State<CleanApp> {
     _sub = al.uriLinkStream.listen(_handle);
   }
 
-  /// https://clean.londoni.co.uk/in/<code>  -> one-time login link from WhatsApp
-  /// https://clean.londoni.co.uk/s/<token>  -> customer's booking status
-  void _handle(Uri u) {
-    if (u.host != kHost || u.pathSegments.length < 2) return;
-    final a = u.pathSegments[0], b = u.pathSegments[1];
+  /// https://<company>/in/<code>  -> one-time login link from WhatsApp
+  /// https://<company>/s/<token>  -> customer's booking status
+  /// A link from another company's website connects the app to that company first.
+  Future<void> _handle(Uri u) async {
+    // lcapp://in/<code>?h=example.com  (the "Open in the app" button of any company's login-link page)
+    if (u.scheme == 'lcapp' && u.host == 'join') {
+      // lcapp://join?h=example.com&o=<office>  (QR poster in an agency office): open the sign-up screen
+      final h = u.queryParameters['h'] ?? '';
+      if (flavor != 'cleaner' || h.isEmpty) return;
+      try {
+        await Api.i.connect(h);
+      } catch (_) {
+        return;
+      }
+      if (Api.i.loggedIn) return;
+      await Api.i.prefs.setString('join_office', u.queryParameters['o'] ?? '');
+      setState(() => _joinNow = true);
+      return;
+    }
+    if (u.scheme == 'lcapp') {
+      final h = u.queryParameters['h'] ?? '', code = u.pathSegments.isNotEmpty ? u.pathSegments.first : '';
+      if (flavor == 'book' || h.isEmpty || code.isEmpty) return;
+      try {
+        await Api.i.connect(h);
+      } catch (_) {
+        return;
+      }
+      setState(() => _pendingLink = code);
+      return;
+    }
+    final seg = u.pathSegments.where((x) => x.isNotEmpty).toList();
+    final i = seg.indexWhere((x) => x == 'in' || x == 's');
+    if (i < 0 || i + 1 >= seg.length) return;
+    final a = seg[i], b = seg[i + 1];
+    final h = Api.cleanHost(u.toString());
+    if (h != null && h != Api.i.host) {
+      try {
+        await Api.i.connect(u.toString());
+      } catch (_) {
+        return;
+      }
+    }
     if (a == 'in' && flavor != 'book') {
       setState(() => _pendingLink = b);
     } else if (a == 's' && flavor == 'book') {
@@ -99,8 +138,9 @@ class _CleanAppState extends State<CleanApp> {
     } else if (_pendingLink != null || !Api.i.loggedIn) {
       final code = _pendingLink;
       home = LoginPage(
-        key: ValueKey(code),
+        key: ValueKey('$code$_joinNow'),
         linkCode: code,
+        openJoin: _joinNow,
         manager: flavor == 'manager',
         onDone: () {
           setState(() => _pendingLink = null);
