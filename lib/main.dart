@@ -76,6 +76,18 @@ class _CleanAppState extends State<CleanApp> {
   /// https://<company>/s/<token>  -> customer's booking status
   /// A link from another company's website connects the app to that company first.
   Future<void> _handle(Uri u) async {
+    // lcapp://in/<code>?h=example.com  (the "Open in the app" button of any company's login-link page)
+    if (u.scheme == 'lcapp') {
+      final h = u.queryParameters['h'] ?? '', code = u.pathSegments.isNotEmpty ? u.pathSegments.first : '';
+      if (flavor == 'book' || h.isEmpty || code.isEmpty) return;
+      try {
+        await Api.i.connect(h);
+      } catch (_) {
+        return;
+      }
+      setState(() => _pendingLink = code);
+      return;
+    }
     final seg = u.pathSegments.where((x) => x.isNotEmpty).toList();
     final i = seg.indexWhere((x) => x == 'in' || x == 's');
     if (i < 0 || i + 1 >= seg.length) return;

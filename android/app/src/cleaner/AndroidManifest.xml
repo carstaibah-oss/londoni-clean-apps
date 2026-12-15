@@ -10,6 +10,13 @@
                 <data android:pathPrefix="/app"/>
                 <data android:pathPrefix="/in/"/>
             </intent-filter>
+            <!-- "Open in the app" button on any company's login-link page: lcapp://in/<code>?h=<company website> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="lcapp" android:host="in"/>
+            </intent-filter>
         </activity>
     </application>
 </manifest>
