@@ -325,3 +325,19 @@ class UrgentTag extends StatelessWidget {
         ),
       );
 }
+
+
+/// "Version 1.2.0 · build 15" (build = GitHub build number, set by CI with --dart-define=BUILD=N).
+const String kVersion = '1.2.0';
+const String kBuild = String.fromEnvironment('BUILD', defaultValue: 'dev');
+String get versionText => 'v$kVersion · build $kBuild';
+
+class VersionText extends StatelessWidget {
+  const VersionText({super.key, this.light = false});
+  final bool light;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(8),
+        child: Text(versionText, textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: light ? Colors.white60 : Colors.black45)),
+      );
+}

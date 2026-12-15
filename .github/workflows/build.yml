@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p out
           for f in manager cleaner book; do
-            flutter build apk --release --flavor $f --build-number=${{ github.run_number }}
+            flutter build apk --release --flavor $f --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
             cp build/app/outputs/flutter-apk/app-$f-release.apk out/$f.apk
           done
           ls -la out

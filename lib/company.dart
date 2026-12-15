@@ -108,6 +108,7 @@ class _CompanySheetState extends State<_CompanySheet> {
         ),
         if (!Api.i.isDefaultHost)
           TextButton(onPressed: _busy ? null : () => _go(kHost), child: Text(L.t('ارجع إلى London Cleaning Service', 'Back to London Cleaning Service'))),
+        const VersionText(),
       ]),
     );
   }
