@@ -291,6 +291,7 @@ class _OfficeHomeState extends State<OfficeHome> {
             ),
           ]),
         ),
+        if (widget.cfg?['soon'] is Map) SoonCard(widget.cfg!['soon'] as Map),
         if (acct != null && ((acct['owed'] as num?) ?? 0) > 0)
           Card(
             color: const Color(0xFFFFF7E0),

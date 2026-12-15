@@ -206,6 +206,7 @@ class _BookFormState extends State<BookForm> {
     Widget gap() => const SizedBox(height: 10);
     final area = '${widget.cfg?['area'] ?? ''}';
     return ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+      if (widget.cfg?['soon'] is Map) SoonCard(widget.cfg!['soon'] as Map),
       Container(
         color: kNavy,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),

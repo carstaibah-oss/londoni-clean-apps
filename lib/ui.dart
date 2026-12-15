@@ -482,3 +482,67 @@ String nextPayday(Map p) {
 
 /// 2026-12-15
 String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// "Coming soon" service (e.g. mobile car wash). Text and on/off come from the website
+/// (WP admin › 🌐 Website). It can't be booked yet: a tap only says so.
+class SoonCard extends StatefulWidget {
+  const SoonCard(this.s, {super.key});
+  final Map s;
+  @override
+  State<SoonCard> createState() => _SoonCardState();
+}
+
+class _SoonCardState extends State<SoonCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = '${widget.s[L.ar ? 'ar' : 'en'] ?? widget.s['en'] ?? ''}'.replaceFirst(RegExp(r'^\s*🚗\s*'), '');
+    final url = '${widget.s['url'] ?? ''}';
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (_, __) {
+        final v = _a.value;
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment(-1 + v, 0),
+              end: Alignment(1 + v, 0),
+              colors: const [Color(0xFFFF3D6E), Color(0xFFFFB800), Color(0xFF22C3A6), Color(0xFF3A7BFF)],
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              toast(context, L.t('قريباً إن شاء الله، ما يتحجز بعد 🙏', 'Coming soon. It can’t be booked yet 🙏'));
+              if (url.isNotEmpty) openUrl(url);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Transform.translate(offset: Offset(0, -4 * v), child: Transform.rotate(angle: (v - .5) * .2, child: const Text('🚗', style: TextStyle(fontSize: 30)))),
+                const SizedBox(width: 12),
+                Expanded(child: Text(raw, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15, shadows: [Shadow(blurRadius: 2, color: Colors.black26)]))),
+                Transform.scale(
+                  scale: 1 + .1 * v,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                    child: Text(L.t('قريباً', 'COMING SOON'), style: const TextStyle(color: Color(0xFFE0245E), fontWeight: FontWeight.w800, fontSize: 11)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
