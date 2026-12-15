@@ -247,6 +247,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
               HomeTile(icon: Icons.event_note, label: L.t('المخطط', 'Planner'), badge: duePlans, sub: L.t('${plans.length} قادم', '${plans.length} coming'), onTap: _openPlanner),
               HomeTile(icon: Icons.apartment, label: L.t('العملاء', 'Clients'), sub: L.t('فنادق ومكاتب', 'Hotels and offices'), onTap: _openClients),
               HomeTile(icon: Icons.receipt_long, label: L.t('الإيصالات', 'Receipts'), badge: unpaid, sub: L.t('مشتريات المنظفين', "Cleaners' shopping"), onTap: _openReceipts),
+              HomeTile(icon: Icons.savings_outlined, label: L.t('الربح', 'Profit'), sub: L.t('هذا الشهر', 'This month'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(L.t('💷 الربح', '💷 Profit'))), body: const ProfitPage())))),
               HomeTile(icon: Icons.settings_outlined, label: L.t('الإعدادات', 'Settings'), sub: L.t('التوزيع والأسعار', 'Dispatch and prices'), onTap: () => _page(L.t('الإعدادات', 'Settings'), () => SettingsTab(d: _d!, reload: load))),
               HomeTile(icon: Icons.person_outline, label: L.t('حسابي', 'My account'), sub: L.t('كلمة السر · خروج', 'Password · log out'), onTap: _account),
             ],

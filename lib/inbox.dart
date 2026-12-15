@@ -189,3 +189,80 @@ class _FavOfficesPageState extends State<FavOfficesPage> {
           ),
       ]);
 }
+
+/// Manager: this month's money — what clients paid, what cleaners cost, what is left.
+class ProfitPage extends StatefulWidget {
+  const ProfitPage({super.key});
+  @override
+  State<ProfitPage> createState() => _ProfitPageState();
+}
+
+class _ProfitPageState extends State<ProfitPage> {
+  DateTime _m = DateTime(DateTime.now().year, DateTime.now().month);
+  Map? _p;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _p = null);
+    try {
+      final key = '${_m.year}-${_m.month.toString().padLeft(2, '0')}';
+      final d = await Api.i.get('profit', {'month': key}) as Map;
+      if (mounted) setState(() => _p = d);
+    } catch (e) {
+      if (mounted) setState(() => _err = '$e');
+    }
+  }
+
+  String _f(dynamic x) => '£${((x as num?) ?? 0).toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _p;
+    Widget row(String a, String b, {bool big = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [Expanded(child: Text(a, style: TextStyle(fontSize: big ? 18 : 15, fontWeight: big ? FontWeight.w800 : FontWeight.w400))), Text(b, style: TextStyle(fontSize: big ? 20 : 15, fontWeight: big ? FontWeight.w800 : FontWeight.w600, color: big ? Colors.green.shade800 : null))]),
+        );
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(onPressed: () { _m = DateTime(_m.year, _m.month - 1); _load(); }, icon: const Icon(Icons.chevron_left)),
+          Text('${_m.month}/${_m.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          IconButton(onPressed: () { _m = DateTime(_m.year, _m.month + 1); _load(); }, icon: const Icon(Icons.chevron_right)),
+        ]),
+        if (p == null)
+          Padding(padding: const EdgeInsets.all(30), child: Center(child: _err == null ? const CircularProgressIndicator() : Text(_err!)))
+        else ...[
+          Section(L.t('الحساب', 'Summary'), [
+            row(L.t('أعمال منتهية', 'Finished jobs'), '${p['jobs']}'),
+            row(L.t('دفع العملاء', 'Clients paid'), _f(p['income'])),
+            row(L.t('منها رسوم المستعجل', '… urgent / ASAP extra'), _f(p['extra'])),
+            row(L.t('المنظفون', 'Cleaners'), '− ${_f(p['cleaners'])}'),
+            row(L.t('الرواتب', 'Salaries'), '− ${_f(p['salaries'])}'),
+            row(L.t('أجور النقل', 'Travel fees'), '− ${_f(p['travel'])}'),
+            row(L.t('الإيصالات', 'Receipts'), '− ${_f(p['receipts'])}'),
+            const Divider(),
+            row(L.t('ربحك', 'Your profit'), _f(p['profit']), big: true),
+            if ((p['no_price'] as num? ?? 0) > 0) Text(L.t('⚠ ${p['no_price']} عمل بدون سعر: حدّد سعر العميل', '⚠ ${p['no_price']} job(s) have no price: set the client price'), style: const TextStyle(color: Colors.red)),
+          ]),
+          Section(L.t('حسب العميل', 'By client'), [
+            if ((p['clients'] as List).isEmpty) Text(L.t('لا أعمال منتهية', 'No finished jobs')),
+            for (final c in p['clients'] as List)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(L.t('${c['jobs']} عمل · دفع ${_f(c['income'])} · كلفة ${_f(c['cost'])}', '${c['jobs']} jobs · paid ${_f(c['income'])} · cost ${_f(c['cost'])}')),
+                trailing: Text(_f(c['profit']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
