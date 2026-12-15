@@ -561,14 +561,26 @@ class CleanersTab extends StatelessWidget {
                     title: Text('${c['name']}'),
                     subtitle: Text('${c['phone'] ?? ''}', textDirection: TextDirection.ltr),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                        tooltip: L.t('رفض', 'Decline'),
-                        icon: const Icon(Icons.close, color: Colors.red),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red)),
                         onPressed: () async {
+                          final yes = await showDialog<bool>(
+                            context: context,
+                            builder: (dc) => AlertDialog(
+                              content: Text(L.t('ترفض ${c['name']}؟ يُحذف طلبه.', 'Decline ${c['name']}? The sign-up is deleted.')),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(L.t('لا', 'No'))),
+                                TextButton(onPressed: () => Navigator.pop(dc, true), child: Text(L.t('رفض', 'Decline'), style: const TextStyle(color: Colors.red))),
+                              ],
+                            ),
+                          );
+                          if (yes != true || !context.mounted) return;
                           await run(context, () => Api.i.post('cleaners', {'do': 'decline', 'id': c['id']}));
                           await reload(quiet: true);
                         },
+                        child: Text(L.t('رفض', 'Decline')),
                       ),
+                      const SizedBox(width: 8),
                       FilledButton(
                         onPressed: () async {
                           final ok = await run(context, () => Api.i.post('cleaners', {'do': 'approve', 'id': c['id']}),
