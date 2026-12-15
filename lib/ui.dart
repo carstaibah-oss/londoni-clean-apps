@@ -3,7 +3,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
 
-const Color kNavy = Color(0xFF0F2A4A);
+// Londoni brand colours (same as londoni.co.uk).
+const Color kNavy = Color(0xFF0B2A4A);
+const Color kNavy2 = Color(0xFF14325C);
+const Color kGoldLight = Color(0xFFE8C873);
+const Color kBg = Color(0xFFF3F6FA);
 const Color kGold = Color(0xFFC9A227);
 
 /// Language: English by default, Arabic on request (saved).
@@ -89,10 +93,52 @@ Future<bool> run(BuildContext ctx, Future<void> Function() f, {String? ok}) asyn
 
 ThemeData appTheme() => ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: kNavy, primary: kNavy, secondary: kGold),
-      appBarTheme: const AppBarTheme(backgroundColor: kNavy, foregroundColor: Colors.white),
-      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: kNavy, minimumSize: const Size(0, 46))),
-      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
+      fontFamily: 'Outfit',
+      scaffoldBackgroundColor: kBg,
+      colorScheme: ColorScheme.fromSeed(seedColor: kNavy, primary: kNavy2, secondary: kGold, surface: Colors.white),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: kNavy,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(fontFamily: 'Outfit', color: kGoldLight, fontSize: 19, fontWeight: FontWeight.w700),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE3E8F0))),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: kNavy2,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.w600, fontSize: 15),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: kNavy2,
+          minimumSize: const Size(0, 44),
+          side: const BorderSide(color: kNavy2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: kGoldLight,
+        labelTextStyle: WidgetStateProperty.all(const TextStyle(fontFamily: 'Outfit', fontSize: 12, fontWeight: FontWeight.w600, color: kNavy)),
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: kGoldLight, foregroundColor: kNavy),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        isDense: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5DCE6))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kNavy2, width: 1.6)),
+      ),
     );
 
 class StatusChip extends StatelessWidget {
