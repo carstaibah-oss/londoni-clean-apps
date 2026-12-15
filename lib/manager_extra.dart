@@ -557,6 +557,30 @@ class _ClientsPageState extends State<ClientsPage> {
                       Expanded(child: Text('${o['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: kNavy))),
                       Text(_kind('${o['kind']}'), style: const TextStyle(color: Colors.black54)),
                     ]),
+                    if (o['pending'] == true)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: const Color(0xFFFFF6DC), borderRadius: BorderRadius.circular(10)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Text(L.t('🆕 سجّل من الموقع، ينتظر موافقتك', '🆕 Signed up on the website, waiting for you'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                          if ('${o['note'] ?? ''}'.isNotEmpty) Text('${o['note']}'),
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2E9E5B)), onPressed: () => _load({'do': 'approve', 'id': o['id']}), child: Text(L.t('موافقة', 'Approve')))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () async {
+                                  final y = await showDialog<bool>(context: context, builder: (c) => AlertDialog(content: Text(L.t('رفض ${o['name']} ومسحه؟', 'Decline and delete ${o['name']}?')), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('لا', 'No'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('رفض', 'Decline')))]));
+                                  if (y == true) await _load({'do': 'decline', 'id': o['id']});
+                                },
+                                child: Text(L.t('رفض', 'Decline')),
+                              ),
+                            ),
+                          ]),
+                        ]),
+                      ),
                     if ('${o['contact'] ?? ''}'.isNotEmpty) Text('${o['contact']} · ${o['phone'] ?? ''}', style: const TextStyle(color: Colors.black54)),
                     const SizedBox(height: 8),
                     Row(children: [
