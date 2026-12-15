@@ -185,6 +185,14 @@ class Api {
   Future<void> login(String phone, String pin, {String app = ''}) async =>
       _save((await post('tlogin', {'phone': phone, 'pin': pin, 'dev': 'android', 'app': app})) as Map<String, dynamic>);
 
+  /// Book app: a letting agent / office logs in (phone or e-mail + password). Uses the same saved token.
+  Future<void> officeLogin(String who, String pin) async {
+    final j = (await post('ologin', {'who': who, 'pin': pin, 'dev': 'android'})) as Map;
+    await _save({'token': j['token'], 'me': {'office': true, 'name': j['name'] ?? ''}});
+  }
+
+  bool get isOffice => token != null && me?['office'] == true;
+
   Future<void> loginLink(String code) async =>
       _save((await post('tin', {'code': code, 'dev': 'android'})) as Map<String, dynamic>);
 

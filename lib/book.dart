@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'company.dart';
+import 'office_book.dart';
 import 'push.dart';
 import 'ui.dart';
 
@@ -56,6 +57,7 @@ class _BookHomeState extends State<BookHome> {
     super.initState();
     _loadCfg();
     if (Bookings.all().isNotEmpty) _tab = 1;
+    if (Api.i.isOffice) _tab = 2;
   }
 
   Future<void> _loadCfg() async {
@@ -99,13 +101,16 @@ class _BookHomeState extends State<BookHome> {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => StatusPage(token: t)));
               if (mounted) setState(() {});
             })
-          : _MyBookings(onChanged: () => setState(() {})),
+          : _tab == 1
+              ? _MyBookings(onChanged: () => setState(() {}))
+              : OfficeTab(cfg: _cfg),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           NavigationDestination(icon: const Icon(Icons.add_circle), label: L.t('حجز جديد', 'New booking')),
           NavigationDestination(icon: const Icon(Icons.list_alt), label: L.t('حجوزاتي', 'My bookings')),
+          NavigationDestination(icon: const Icon(Icons.apartment), label: L.t('للمكاتب', 'Agents')),
         ],
       ),
     );
@@ -134,19 +139,24 @@ class _BookFormState extends State<BookForm> {
   int _si = 1, _ti = 0;
   bool _busy = false;
 
+  /// Cleaning types come from the company's website (plugin setting), else the built-in list.
+  List get _ty => (widget.cfg?['types'] as List?) ?? const [];
+  List<String> get _types => _ty.isEmpty ? (L.ar ? typesAr : typesEn) : [for (final x in _ty) '${(x as List)[L.ar ? 1 : 0]}'];
+  bool get _deep => _ty.isEmpty ? (_ti == 1 || _ti == 3) : (_ti < _ty.length && (_ty[_ti] as List)[2] == true);
+
   String? get _est {
     final p = (widget.cfg?['prices'] as List?) ?? [];
     if (_si >= p.length) return null;
     var x = (p[_si] as num).toDouble();
     if (x <= 0) return null;
-    if (_ti == 1 || _ti == 3) x *= 1 + ((widget.cfg?['deep'] as num?) ?? 0) / 100;
+    if (_deep) x *= 1 + ((widget.cfg?['deep'] as num?) ?? 0) / 100;
     return x.round().toString();
   }
 
   String two(int x) => x.toString().padLeft(2, '0');
 
   Future<void> _send() async {
-    final other = _si == sizesEn.length - 1 || _ti == typesEn.length - 1;
+    final other = _si == sizesEn.length - 1 || _ti == _types.length - 1;
     if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty || _addr.text.trim().isEmpty || _date == null) {
       toast(context, L.t('املأ الاسم والهاتف والعنوان والتاريخ', 'Please fill name, phone, address and date'), err: true);
       return;
@@ -156,7 +166,7 @@ class _BookFormState extends State<BookForm> {
       return;
     }
     setState(() => _busy = true);
-    final sizes = L.ar ? sizesAr : sizesEn, types = L.ar ? typesAr : typesEn;
+    final sizes = L.ar ? sizesAr : sizesEn, types = _types;
     final d = _date!;
     try {
       final r = await Api.i.post('book', {
@@ -191,7 +201,7 @@ class _BookFormState extends State<BookForm> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = L.ar ? sizesAr : sizesEn, types = L.ar ? typesAr : typesEn;
+    final sizes = L.ar ? sizesAr : sizesEn, types = _types;
     final other = _si == sizes.length - 1 || _ti == types.length - 1;
     Widget gap() => const SizedBox(height: 10);
     final area = '${widget.cfg?['area'] ?? ''}';
@@ -215,6 +225,7 @@ class _BookFormState extends State<BookForm> {
         ),
         gap(),
         DropdownButtonFormField<int>(
+          key: ValueKey(types.length),
           initialValue: _ti,
           isExpanded: true,
           decoration: InputDecoration(labelText: L.t('نوع التنظيف', 'Type of clean')),

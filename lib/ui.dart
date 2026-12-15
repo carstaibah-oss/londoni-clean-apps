@@ -339,7 +339,7 @@ class UrgentTag extends StatelessWidget {
 
 
 /// "Version 1.2.0 · build 15" (build = GitHub build number, set by CI with --dart-define=BUILD=N).
-const String kVersion = '1.2.0';
+const String kVersion = '1.3.0';
 const String kBuild = String.fromEnvironment('BUILD', defaultValue: 'dev');
 String get versionText => 'v$kVersion · build $kBuild';
 
