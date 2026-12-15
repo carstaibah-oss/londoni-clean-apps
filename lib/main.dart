@@ -128,7 +128,10 @@ class _CleanAppState extends State<CleanApp> {
     super.dispose();
   }
 
-  void _refresh() => setState(() {});
+  void _refresh() {
+    _nav.currentState?.popUntil((r) => r.isFirst); // after logout no old page stays on top
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {

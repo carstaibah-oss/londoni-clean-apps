@@ -30,6 +30,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    St.cleaner = true;
     WidgetsBinding.instance.addObserver(this);
     _load();
     _t = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true));
@@ -75,7 +76,7 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
   Future<void> _load({bool quiet = false}) async {
     try {
       final d = (await Api.i.get('my') as Map).cast<String, dynamic>();
-      final sent = {for (final j in d['jobs'] as List) if (j['st'] == 'sent') j['id'] as int};
+      final sent = {for (final j in (d['jobs'] as List?) ?? []) if (j['st'] == 'sent') toInt(j['id'])};
       if (_d != null && sent.difference(_seenSent).isNotEmpty) {
         SystemSound.play(SystemSoundType.alert);
         HapticFeedback.heavyImpact();
@@ -250,8 +251,8 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
                 InputChip(
                   label: Text(ukD(d)),
                   onDeleted: () async {
-                    final r = await Api.i.post('off', {'date': d, 'do': 'remove'});
-                    set(() => off..clear()..addAll(List<String>.from(r['off'] as List)));
+                    dynamic r;
+                    if (await run(ctx, () async => r = await Api.i.post('off', {'date': d, 'do': 'remove'}), ok: L.t('حُذف ✓', 'Removed ✓'))) set(() => off..clear()..addAll(List<String>.from(r['off'] as List)));
                   },
                 ),
             ]),
@@ -263,8 +264,9 @@ class _CleanerHomeState extends State<CleanerHome> with WidgetsBindingObserver {
                 final p = await showDatePicker(context: ctx, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: now);
                 if (p == null) return;
                 final d = '${p.year}-${p.month.toString().padLeft(2, '0')}-${p.day.toString().padLeft(2, '0')}';
-                final r = await Api.i.post('off', {'date': d});
-                set(() => off..clear()..addAll(List<String>.from(r['off'] as List)));
+                if (!ctx.mounted) return;
+                dynamic r;
+                if (await run(ctx, () async => r = await Api.i.post('off', {'date': d}), ok: L.t('حُفظ ✓', 'Saved ✓'))) set(() => off..clear()..addAll(List<String>.from(r['off'] as List)));
               },
               label: Text(L.t('أضف يوم إجازة', 'Add a day off')),
             ),
@@ -331,6 +333,30 @@ class _CleanerJobState extends State<CleanerJob> {
   final _reply = TextEditingController();
   bool _busy = false;
   String _upl = '';
+  Timer? _rt;
+  StreamSubscription? _rs;
+
+  @override
+  void initState() {
+    super.initState();
+    // the manager may ask for a fix or cancel: keep this page fresh
+    _rt = Timer.periodic(const Duration(seconds: 25), (_) => _safeReload());
+    _rs = Push.events.listen((_) => _safeReload());
+  }
+
+  @override
+  void dispose() {
+    _rt?.cancel();
+    _rs?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _safeReload() async {
+    if (_busy) return;
+    try {
+      await _reload();
+    } catch (_) {}
+  }
 
   Future<void> _reload() async {
     final d = await Api.i.get('my') as Map;
@@ -524,7 +550,12 @@ class _CleanerJobState extends State<CleanerJob> {
     final fix = (j['fix'] as List?) ?? [];
     final checks = L.ar ? checksAr : checksEn;
     final addr = '${j['addr'] ?? ''} ${j['pc'] ?? ''}'.trim();
-    return Scaffold(
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L.t('انتظر، الصور ترتفع…', 'Wait, photos are uploading…'))));
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text('#${widget.id}'), actions: [
         IconButton(
           tooltip: L.t('احفظ المكان', 'Save this place'),
@@ -688,6 +719,6 @@ class _CleanerJobState extends State<CleanerJob> {
             child: Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), if (_upl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_upl))]))),
           ),
       ]),
-    );
+    ));
   }
 }

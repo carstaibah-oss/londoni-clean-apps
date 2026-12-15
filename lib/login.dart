@@ -266,7 +266,7 @@ class _AccountSheetState extends State<AccountSheet> {
   @override
   Widget build(BuildContext context) {
     final me = Api.i.me ?? {};
-    final min = (me['min'] ?? 6) as int;
+    final min = me['min'] == null ? 6 : toInt(me['min']);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

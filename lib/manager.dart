@@ -185,7 +185,7 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
       body: RefreshIndicator(
         onRefresh: load,
         child: ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 90), children: [
-          if (safety > 0) alert(const Color(0xFFC53030), L.t('🆘 بلاغ أمان من منظفة ($safety)', '🆘 Safety report from a cleaner ($safety)'), _openBoard),
+          if (safety > 0) alert(const Color(0xFFC53030), L.t('🆘 بلاغ أمان من منظفة ($safety)', '🆘 Safety report from a cleaner ($safety)'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => ManagerJob(id: toInt(jobs.firstWhere((j) => ((j['issues'] as List?) ?? []).any((i) => i['kind'] == 'safety') && j['st'] != 'done')['id']), board: this)))),
           if (urgent > 0) alert(const Color(0xFFE0533D), L.t('🚨 طلبات مستعجلة ($urgent)', '🚨 Urgent jobs ($urgent)'), _openBoard),
           if (_pendN > 0) alert(kNavy2, L.t('🆕 منظفون جدد بانتظار موافقتك ($_pendN)', '🆕 New cleaners waiting for your OK ($_pendN)'), _openCleaners),
           if (away) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(L.t('وضع «غائب» مفعّل: الطلبات توزَّع تلقائيًا', '"Away" is on: jobs are dispatched automatically'), style: const TextStyle(color: Colors.deepOrange))),
@@ -256,8 +256,8 @@ class _ManagerHomeState extends State<ManagerHome> with WidgetsBindingObserver {
     final today = '${_d!['today']}';
     final busy = <int, String>{};
     for (final j in jobs) {
-      if (j['date'] == today && (j['st'] == 'started' || j['st'] == 'check')) busy[j['cl'] as int] = 'started';
-      if (j['date'] == today && j['st'] == 'accepted' && !busy.containsKey(j['cl'])) busy[j['cl'] as int] = 'accepted';
+      if (j['date'] == today && (j['st'] == 'started' || j['st'] == 'check')) busy[toInt(j['cl'])] = 'started';
+      if (j['date'] == today && j['st'] == 'accepted' && !busy.containsKey(toInt(j['cl']))) busy[toInt(j['cl'])] = 'accepted';
     }
     final away = '${_d!['settings']['away']}' == '1';
     return RefreshIndicator(
@@ -469,16 +469,16 @@ class _ManagerJobState extends State<ManagerJob> {
             for (final c in cls)
               Builder(builder: (_) {
                 final warn = <String>[];
-                if ((c['off'] as List).contains(job['date'])) warn.add(L.t('في إجازة', 'day off'));
-                if ((job['rej'] as List).contains(c['id'])) warn.add(L.t('رفضه سابقًا', 'rejected before'));
+                if (((c['off'] as List?) ?? []).contains(job['date'])) warn.add(L.t('في إجازة', 'day off'));
+                if (((job['rej'] as List?) ?? []).contains(c['id'])) warn.add(L.t('رفضه سابقًا', 'rejected before'));
                 final same = jobs.where((x) => x['cl'] == c['id'] && x['date'] == job['date'] && x['id'] != job['id'] && !['cancelled', 'done'].contains(x['st'])).toList();
                 if (same.isNotEmpty) warn.add(L.t('لديه ${same.length} عمل في نفس اليوم', '${same.length} job(s) same day'));
                 return ListTile(
                   leading: CircleAvatar(backgroundColor: warn.isEmpty ? St.color('done') : Colors.orange, child: const Icon(Icons.person, color: Colors.white)),
                   title: Text('${c['name']}'),
                   subtitle: warn.isEmpty ? Text(L.t('متاح', 'free')) : Text(warn.join(' · '), style: const TextStyle(color: Colors.deepOrange)),
-                  trailing: Text(c['push'] as int > 0 ? '🔔' : '🔕'),
-                  onTap: () => Navigator.pop(ctx, c['id'] as int),
+                  trailing: Text(toInt(c['push']) > 0 ? '🔔' : '🔕'),
+                  onTap: () => Navigator.pop(ctx, toInt(c['id'])),
                 );
               }),
           ]),
@@ -1093,7 +1093,10 @@ class _CleanerPayState extends State<_CleanerPay> {
           title: Text(L.t('💷 دفعة لـ ${c['name']}', '💷 Payment to ${c['name']}')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(L.t('تغلق ${jobs.length} عمل', 'Settles ${jobs.length} job(s)')),
-            if (rec > 0) CheckboxListTile(contentPadding: EdgeInsets.zero, value: withRec, onChanged: (v) => set(() => withRec = v ?? false), title: Text(L.t('مع الإيصالات £${rec.toStringAsFixed(2)}', 'Include receipts £${rec.toStringAsFixed(2)}'))),
+            if (rec > 0) CheckboxListTile(contentPadding: EdgeInsets.zero, value: withRec, onChanged: (v) => set(() {
+                  withRec = v ?? false;
+                  amt.text = (total + (withRec ? rec : 0)).toStringAsFixed(2);
+                }), title: Text(L.t('مع الإيصالات £${rec.toStringAsFixed(2)}', 'Include receipts £${rec.toStringAsFixed(2)}'))),
             TextField(controller: amt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(prefixText: '£ ')),
             const SizedBox(height: 8),
             TextField(controller: note, decoration: InputDecoration(labelText: L.t('ملاحظة (نقدًا، تحويل...)', 'Note (cash, bank transfer...)'))),

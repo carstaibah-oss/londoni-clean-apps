@@ -29,7 +29,12 @@ const checksAr = ['المطبخ', 'الحمّامات', 'الأسرّة والش
 const checksEn = ['Kitchen', 'Bathrooms', 'Beds and sheets', 'Floors and hoovering', 'Bins emptied', 'Towels and supplies'];
 
 /// Status lights, same colours as the website.
+/// JSON number that may come as a string.
+int toInt(dynamic x) => x is int ? x : int.tryParse('${x ?? ''}') ?? 0;
+
 class St {
+  /// true in the Cleaner app: status words from her side.
+  static bool cleaner = false;
   static const order = ['new', 'sent', 'accepted', 'started', 'check', 'done', 'cancelled'];
   static Color color(String s) => switch (s) {
         'new' => const Color(0xFFD93636),
@@ -42,10 +47,10 @@ class St {
       };
   static String name(String s) => switch (s) {
         'new' => L.t('جديد', 'New'),
-        'sent' => L.t('أُرسل للمنظّف', 'Sent to cleaner'),
+        'sent' => cleaner ? L.t('جديد: اقبل أو ارفض', 'New – please answer') : L.t('أُرسل للمنظّف', 'Sent to cleaner'),
         'accepted' => L.t('مقبول', 'Accepted'),
         'started' => L.t('بدأ العمل', 'Started'),
-        'check' => L.t('بانتظار الموافقة', 'Waiting for check'),
+        'check' => cleaner ? L.t('بانتظار المكتب', 'Waiting for the office') : L.t('بانتظار الموافقة', 'Waiting for check'),
         'done' => L.t('منتهٍ', 'Done'),
         'cancelled' => L.t('ملغى', 'Cancelled'),
         _ => s,
