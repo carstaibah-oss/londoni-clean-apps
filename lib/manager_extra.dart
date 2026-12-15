@@ -457,6 +457,7 @@ class _ClientsPageState extends State<ClientsPage> {
   Future<void> _edit([Map? o]) async {
     final name = TextEditingController(text: '${o?['name'] ?? ''}'), phone = TextEditingController(text: '${o?['phone'] ?? ''}');
     var unit = '${o?['unit'] ?? 'job'}';
+    final email = TextEditingController(text: '${o?['email'] ?? ''}');
     final contact = TextEditingController(text: '${o?['contact'] ?? ''}'), price = TextEditingController(text: '${o?['price'] ?? ''}'), note = TextEditingController(text: '${o?['note'] ?? ''}');
     var kind = '${o?['kind'] ?? ''}'.isEmpty ? 'hotel' : '${o!['kind']}';
     final ok = await showDialog<bool>(
@@ -480,6 +481,8 @@ class _ClientsPageState extends State<ClientsPage> {
               const SizedBox(height: 8),
               TextField(controller: contact, decoration: InputDecoration(labelText: L.t('الشخص المسؤول', 'Contact person'))),
               const SizedBox(height: 8),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: L.t('الإيميل (لنسيان كلمة السر)', 'Email (for a forgotten password)'))),
+              const SizedBox(height: 8),
               Wrap(spacing: 8, children: [
                 ChoiceChip(label: Text(L.t('لكل تنظيف', 'Per clean')), selected: unit != 'hour', onSelected: (_) => set(() => unit = 'job')),
                 ChoiceChip(label: Text(L.t('بالساعة', 'Per hour')), selected: unit == 'hour', onSelected: (_) => set(() => unit = 'hour')),
@@ -501,14 +504,14 @@ class _ClientsPageState extends State<ClientsPage> {
     var id = o?['id'];
     if (o == null) {
       final r = await run(context, () async {
-        final x = await Api.i.post('offices', {'do': 'add', 'name': name.text.trim(), 'phone': phone.text.trim(), 'contact': contact.text.trim()}) as Map;
+        final x = await Api.i.post('offices', {'do': 'add', 'name': name.text.trim(), 'phone': phone.text.trim(), 'contact': contact.text.trim(), 'email': email.text.trim()}) as Map;
         final l = (x['offices'] as List?) ?? [];
         final f = l.where((e) => '${e['name']}' == name.text.trim()).toList();
         if (f.isNotEmpty) id = f.first['id'];
       });
       if (!r || id == null) return;
     }
-    await _load({'do': 'edit', 'id': id, 'kind': kind, 'name': name.text.trim(), 'contact': contact.text.trim(), 'price': price.text.trim(), 'unit': unit, 'note': note.text.trim()});
+    await _load({'do': 'edit', 'id': id, 'kind': kind, 'name': name.text.trim(), 'contact': contact.text.trim(), 'price': price.text.trim(), 'unit': unit, 'email': email.text.trim(), 'note': note.text.trim()});
     if (mounted) toast(context, L.t('حُفظ ✓', 'Saved ✓'));
   }
 
