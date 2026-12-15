@@ -6,11 +6,11 @@ import 'api.dart';
 const Color kNavy = Color(0xFF0F2A4A);
 const Color kGold = Color(0xFFC9A227);
 
-/// Language: Arabic by default, English on request (saved).
+/// Language: English by default, Arabic on request (saved).
 class L {
-  static bool ar = true;
+  static bool ar = false;
   static String t(String a, String e) => ar ? a : e;
-  static Future<void> load() async => ar = Api.i.prefs.getString('lang') != 'en';
+  static Future<void> load() async => ar = Api.i.prefs.getString('lang') == 'ar';
   static Future<void> toggle() async {
     ar = !ar;
     await Api.i.prefs.setString('lang', ar ? 'ar' : 'en');
