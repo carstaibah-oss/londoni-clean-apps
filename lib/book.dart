@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'company.dart';
+import 'office_book.dart';
 import 'push.dart';
 import 'ui.dart';
 
@@ -56,6 +57,7 @@ class _BookHomeState extends State<BookHome> {
     super.initState();
     _loadCfg();
     if (Bookings.all().isNotEmpty) _tab = 1;
+    if (Api.i.isOffice) _tab = 2;
   }
 
   Future<void> _loadCfg() async {
@@ -99,13 +101,16 @@ class _BookHomeState extends State<BookHome> {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => StatusPage(token: t)));
               if (mounted) setState(() {});
             })
-          : _MyBookings(onChanged: () => setState(() {})),
+          : _tab == 1
+              ? _MyBookings(onChanged: () => setState(() {}))
+              : OfficeTab(cfg: _cfg),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           NavigationDestination(icon: const Icon(Icons.add_circle), label: L.t('حجز جديد', 'New booking')),
           NavigationDestination(icon: const Icon(Icons.list_alt), label: L.t('حجوزاتي', 'My bookings')),
+          NavigationDestination(icon: const Icon(Icons.apartment), label: L.t('للمكاتب', 'Agents')),
         ],
       ),
     );
@@ -135,19 +140,24 @@ class _BookFormState extends State<BookForm> {
   bool _busy = false;
   bool _wa = true;
 
+  /// Cleaning types come from the company's website (plugin setting), else the built-in list.
+  List get _ty => (widget.cfg?['types'] as List?) ?? const [];
+  List<String> get _types => _ty.isEmpty ? (L.ar ? typesAr : typesEn) : [for (final x in _ty) '${(x as List)[L.ar ? 1 : 0]}'];
+  bool get _deep => _ty.isEmpty ? (_ti == 1 || _ti == 3) : (_ti < _ty.length && (_ty[_ti] as List)[2] == true);
+
   String? get _est {
     final p = (widget.cfg?['prices'] as List?) ?? [];
     if (_si >= p.length) return null;
     var x = (p[_si] as num).toDouble();
     if (x <= 0) return null;
-    if (_ti == 1 || _ti == 3) x *= 1 + ((widget.cfg?['deep'] as num?) ?? 0) / 100;
+    if (_deep) x *= 1 + ((widget.cfg?['deep'] as num?) ?? 0) / 100;
     return x.round().toString();
   }
 
   String two(int x) => x.toString().padLeft(2, '0');
 
   Future<void> _send() async {
-    final other = _si == sizesEn.length - 1 || _ti == typesEn.length - 1;
+    final other = _si == sizesEn.length - 1 || _ti == _types.length - 1;
     if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty || _addr.text.trim().isEmpty || _date == null) {
       toast(context, L.t('املأ الاسم والهاتف والعنوان والتاريخ', 'Please fill name, phone, address and date'), err: true);
       return;
@@ -157,7 +167,7 @@ class _BookFormState extends State<BookForm> {
       return;
     }
     setState(() => _busy = true);
-    final sizes = L.ar ? sizesAr : sizesEn, types = L.ar ? typesAr : typesEn;
+    final sizes = L.ar ? sizesAr : sizesEn, types = _types;
     final d = _date!;
     try {
       final r = await Api.i.post('book', {
@@ -193,11 +203,12 @@ class _BookFormState extends State<BookForm> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = L.ar ? sizesAr : sizesEn, types = L.ar ? typesAr : typesEn;
+    final sizes = L.ar ? sizesAr : sizesEn, types = _types;
     final other = _si == sizes.length - 1 || _ti == types.length - 1;
     Widget gap() => const SizedBox(height: 10);
     final area = '${widget.cfg?['area'] ?? ''}';
     return ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+      if (widget.cfg?['soon'] is Map) SoonCard(widget.cfg!['soon'] as Map),
       Container(
         color: kNavy,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
@@ -217,6 +228,7 @@ class _BookFormState extends State<BookForm> {
         ),
         gap(),
         DropdownButtonFormField<int>(
+          key: ValueKey(types.length),
           initialValue: _ti,
           isExpanded: true,
           decoration: InputDecoration(labelText: L.t('نوع التنظيف', 'Type of clean')),
@@ -440,9 +452,14 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
     ];
   }
 
+
+  Widget _invBtn(Map s) => '${s['invoice'] ?? ''}'.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => openUrl('${s['invoice']}'), icon: const Icon(Icons.receipt_long), label: Text(L.t('🧾 الفاتورة', '🧾 Invoice'))));
+
   Widget _payBox(Map s) {
     final price = '${s['price'] ?? ''}';
-    if ('${s['paid'] ?? ''}'.isNotEmpty) return Section(L.t('الدفع', 'Payment'), [Text('£$price ✓ ${L.t('تم الدفع، شكرًا', 'Paid, thank you')}', style: const TextStyle(color: Color(0xFF2E9E5B), fontWeight: FontWeight.bold))]);
+    if ('${s['paid'] ?? ''}'.isNotEmpty) return Section(L.t('الدفع', 'Payment'), [Text('£$price ✓ ${L.t('تم الدفع، شكرًا', 'Paid, thank you')}', style: const TextStyle(color: Color(0xFF2E9E5B), fontWeight: FontWeight.bold)), _invBtn(s)]);
     if (price.isEmpty) {
       if ('${s['est'] ?? ''}'.isNotEmpty) return Section(L.t('السعر', 'Price'), [Text(L.t('تقديري £${s['est']}. سيؤكد المكتب السعر.', 'About £${s['est']}. The office will confirm the price.'))]);
       return const SizedBox.shrink();
@@ -454,6 +471,7 @@ class _StatusPageState extends State<StatusPage> with WidgetsBindingObserver {
       if (s['can_pp'] == true) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => _pay('pp'), icon: const Icon(Icons.account_balance_wallet), label: const Text('PayPal'))),
       if ('${s['ppme'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: () => openUrl('${s['ppme']}'), icon: const Icon(Icons.account_balance_wallet), label: const Text('PayPal'))),
       if (s['cash'] == true) Padding(padding: const EdgeInsets.only(top: 8), child: Text(L.t('أو ادفع نقدًا للمنظّف', 'Or pay the cleaner in cash'), textAlign: TextAlign.center)),
+      _invBtn(s),
     ]);
   }
 

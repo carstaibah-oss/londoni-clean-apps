@@ -171,6 +171,7 @@ class _LoginPageState extends State<LoginPage> {
                   textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               Center(child: CompanyChip(dark: true, onTap: _company)),
+              const VersionText(light: true),
               const SizedBox(height: 16),
               if (widget.linkCode != null && _busy)
                 const Center(child: CircularProgressIndicator(color: kGold))
@@ -265,7 +266,7 @@ class _AccountSheetState extends State<AccountSheet> {
   @override
   Widget build(BuildContext context) {
     final me = Api.i.me ?? {};
-    final min = (me['min'] ?? 6) as int;
+    final min = me['min'] == null ? 6 : toInt(me['min']);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -297,6 +298,7 @@ class _AccountSheetState extends State<AccountSheet> {
           },
           label: Text(L.t('تسجيل الخروج', 'Log out')),
         ),
+        const VersionText(),
       ]),
     );
   }

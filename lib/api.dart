@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -97,6 +98,10 @@ class Api {
     return name;
   }
 
+  /// For images that need the login (private papers).
+  Map<String, String> get authHeaders => _h;
+  Uri uri(String path, [Map<String, String>? q]) => _u(path, q);
+
   Map<String, String> get _h => {
         'Accept': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
@@ -174,10 +179,19 @@ class Api {
     me = (j['me'] as Map).cast<String, dynamic>();
     await prefs.setString('token', token!);
     await prefs.setString('me', jsonEncode(me));
+    unawaited(Push.register()); // notifications start right after the first login, not only after a restart
   }
 
   Future<void> login(String phone, String pin, {String app = ''}) async =>
       _save((await post('tlogin', {'phone': phone, 'pin': pin, 'dev': 'android', 'app': app})) as Map<String, dynamic>);
+
+  /// Book app: a letting agent / office logs in (phone or e-mail + password). Uses the same saved token.
+  Future<void> officeLogin(String who, String pin) async {
+    final j = (await post('ologin', {'who': who, 'pin': pin, 'dev': 'android'})) as Map;
+    await _save({'token': j['token'], 'me': {'office': true, 'name': j['name'] ?? ''}});
+  }
+
+  bool get isOffice => token != null && me?['office'] == true;
 
   Future<void> loginLink(String code) async =>
       _save((await post('tin', {'code': code, 'dev': 'android'})) as Map<String, dynamic>);

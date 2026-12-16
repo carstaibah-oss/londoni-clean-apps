@@ -41,8 +41,10 @@ class Push {
     FirebaseMessaging.onMessage.listen((r) {
       final n = r.notification;
       HapticFeedback.heavyImpact();
-      SystemSound.play(SystemSoundType.alert);
       if (n != null) {
+        // Same notification as when the app is closed: banner on top + the app's chime.
+        final j = '${r.data['job'] ?? ''}', o = '${r.data['open'] ?? ''}';
+        _show(n.title ?? '', n.body ?? '', j.isNotEmpty ? j : (o.isNotEmpty ? 'open:$o' : ''));
         msgKey.currentState?.showSnackBar(SnackBar(
           content: Text([n.title, n.body].whereType<String>().join('\n')),
           duration: const Duration(seconds: 6),
@@ -59,9 +61,58 @@ class Push {
     });
   }
 
+  static const _native = MethodChannel('lc/notify');
+  static Future<void> _show(String title, String body, String job) async {
+    _native.setMethodCallHandler((c) async {
+      if (c.method == 'open') _opened({'job': '${c.arguments ?? ''}'});
+    });
+    try {
+      await _native.invokeMethod('show', {'title': title, 'body': body, 'job': job});
+    } catch (_) {
+      SystemSound.play(SystemSoundType.alert);
+    }
+  }
+
+  /// Job a tapped notification is about; the staff home screens open it.
+  static int? pendingJob;
+  static final _open = StreamController<int>.broadcast();
+  static Stream<int> get opens => _open.stream;
+
+  /// Manager page a tapped notification points to (clients, messages, receipts, planner, cleaners).
+  static String? pendingPage;
+  static final _page = StreamController<String>.broadcast();
+  static Stream<String> get pages => _page.stream;
+  static String? takePage() {
+    final p = pendingPage;
+    pendingPage = null;
+    return p;
+  }
+
+  /// Open what a notification points to (also used by the 🔔 list).
+  static void open(Map<String, dynamic> d) => _opened(d);
+
   static void _opened(Map<String, dynamic> d) {
+    final j = '${d['job'] ?? ''}';
+    if (j.startsWith('open:')) d = {...d, 'job': '', 'open': j.substring(5)};
     _ev.add(d);
+    final pg = '${d['open'] ?? ''}';
+    if (pg.isNotEmpty) {
+      pendingPage = pg;
+      _page.add(pg);
+    }
+    final id = int.tryParse('${d['job'] ?? ''}');
+    if (id != null && id > 0) {
+      pendingJob = id;
+      _open.add(id);
+    }
     onOpen?.call(d);
+  }
+
+  /// Take the pending job once (null if none).
+  static int? takeJob() {
+    final j = pendingJob;
+    pendingJob = null;
+    return j;
   }
 
   /// Tell the server this phone's token. Staff apps: for the signed-in user.

@@ -128,7 +128,10 @@ class _CleanAppState extends State<CleanApp> {
     super.dispose();
   }
 
-  void _refresh() => setState(() {});
+  void _refresh() {
+    _nav.currentState?.popUntil((r) => r.isFirst); // after logout no old page stays on top
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +162,8 @@ class _CleanAppState extends State<CleanApp> {
       debugShowCheckedModeBanner: false,
       title: flavor == 'manager' ? 'Londoni Clean Office' : (flavor == 'cleaner' ? 'Londoni Clean Pro' : 'Londoni Clean'),
       theme: appTheme(),
-      builder: (ctx, child) => Directionality(textDirection: L.ar ? TextDirection.rtl : TextDirection.ltr, child: child!),
+      // SafeArea: buttons at the bottom of pages and sheets stay above Android's own back/home buttons
+      builder: (ctx, child) => Directionality(textDirection: L.ar ? TextDirection.rtl : TextDirection.ltr, child: SafeArea(top: false, child: child!)),
       home: home,
     );
   }
