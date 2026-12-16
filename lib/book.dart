@@ -133,6 +133,7 @@ class _BookFormState extends State<BookForm> {
   TimeOfDay _time = const TimeOfDay(hour: 10, minute: 0);
   int _si = 1, _ti = 0;
   bool _busy = false;
+  bool _wa = true;
 
   String? get _est {
     final p = (widget.cfg?['prices'] as List?) ?? [];
@@ -173,6 +174,7 @@ class _BookFormState extends State<BookForm> {
         'ti': _ti,
         'notes': _notes.text.trim(),
         'mkt': Push.offers ? '1' : '0',
+        'wa': _wa ? '1' : '0',
       }) as Map;
       final url = '${r['url']}';
       final tok = url.split('/s/').last.replaceAll('/', '');
@@ -268,6 +270,12 @@ class _BookFormState extends State<BookForm> {
           onChanged: (v) => Push.setOffers(v ?? true).then((_) => setState(() {})),
           title: Text(L.t('أرسلوا لي العروض والتهاني', 'Send me offers and greetings')),
           subtitle: Text(L.t('يمكنك الإيقاف في أي وقت', 'You can stop any time')),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _wa,
+          onChanged: (v) => setState(() => _wa = v ?? true),
+          title: Text(L.t('أرسلوا لي تحديثات الحجز على واتساب', 'Send me updates about this booking on WhatsApp')),
         ),
       ]),
       Padding(
